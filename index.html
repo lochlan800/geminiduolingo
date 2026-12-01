@@ -1,236 +1,3479 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Water Intake Tracker</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background: linear-gradient(135deg, #e0f2fe, #bae6fd);
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    color: #1e3a5f;
-  }
-
-  h1 {
-    font-size: 1.8rem;
-    margin-bottom: 0.5rem;
-  }
-
-  .progress-text {
-    font-size: 1.2rem;
-    margin-bottom: 1.5rem;
-    opacity: 0.8;
-  }
-
-  .glass-container {
-    position: relative;
-    width: 180px;
-    height: 300px;
-    margin-bottom: 2rem;
-  }
-
-  svg {
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-
-  .water {
-    transition: y 0.6s ease-in-out, height 0.6s ease-in-out;
-  }
-
-  .bubbles circle {
-    animation: rise 2s ease-in infinite;
-    opacity: 0;
-  }
-  .bubbles circle:nth-child(2) { animation-delay: 0.4s; }
-  .bubbles circle:nth-child(3) { animation-delay: 0.8s; }
-  .bubbles circle:nth-child(4) { animation-delay: 1.2s; }
-
-  @keyframes rise {
-    0%   { opacity: 0; transform: translateY(0); }
-    20%  { opacity: 0.6; }
-    100% { opacity: 0; transform: translateY(-60px); }
-  }
-
-  .buttons {
-    display: flex;
-    gap: 1rem;
-  }
-
-  button {
-    padding: 0.75rem 1.5rem;
-    border: none;
-    border-radius: 12px;
-    font-size: 1rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: transform 0.15s, box-shadow 0.15s;
-  }
-
-  button:active {
-    transform: scale(0.96);
-  }
-
-  .btn-drink {
-    background: #0284c7;
-    color: white;
-    box-shadow: 0 4px 12px rgba(2, 132, 199, 0.4);
-  }
-
-  .btn-drink:hover {
-    background: #0369a1;
-  }
-
-  .btn-drink:disabled {
-    background: #94a3b8;
-    box-shadow: none;
-    cursor: default;
-  }
-
-  .btn-reset {
-    background: white;
-    color: #64748b;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-  }
-
-  .btn-reset:hover {
-    background: #f1f5f9;
-  }
-
-  .celebration {
-    font-size: 1.4rem;
-    font-weight: 700;
-    color: #0284c7;
-    margin-bottom: 1rem;
-    animation: pop 0.5s ease;
-  }
-
-  @keyframes pop {
-    0%   { transform: scale(0.5); opacity: 0; }
-    70%  { transform: scale(1.15); }
-    100% { transform: scale(1); opacity: 1; }
-  }
-</style>
-</head>
-<body>
-
-<h1>Water Intake Tracker</h1>
-<p class="progress-text"><span id="count">0</span> / <span id="goal">8</span> glasses</p>
-
-<div class="glass-container">
-  <svg viewBox="0 0 180 300">
-    <!-- Glass body -->
-    <path d="M30 30 L20 270 Q20 290 40 290 L140 290 Q160 290 160 270 L150 30 Z"
-          fill="none" stroke="#94a3b8" stroke-width="3" stroke-linejoin="round"/>
-
-    <!-- Clip path for water inside glass -->
-    <defs>
-      <clipPath id="glass-clip">
-        <path d="M31 31 L21 269 Q21 289 41 289 L139 289 Q159 289 159 269 L149 31 Z"/>
-      </clipPath>
-    </defs>
-
-    <!-- Water fill -->
-    <rect id="water" class="water" clip-path="url(#glass-clip)"
-          x="10" y="290" width="160" height="0"
-          fill="url(#water-gradient)" rx="4"/>
-
-    <!-- Water gradient -->
-    <defs>
-      <linearGradient id="water-gradient" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#38bdf8"/>
-        <stop offset="100%" stop-color="#0284c7"/>
-      </linearGradient>
-    </defs>
-
-    <!-- Bubbles -->
-    <g class="bubbles" clip-path="url(#glass-clip)" id="bubbles" style="display:none;">
-      <circle cx="60"  cy="260" r="3" fill="rgba(255,255,255,0.5)"/>
-      <circle cx="100" cy="270" r="2" fill="rgba(255,255,255,0.4)"/>
-      <circle cx="80"  cy="250" r="2.5" fill="rgba(255,255,255,0.5)"/>
-      <circle cx="120" cy="265" r="2" fill="rgba(255,255,255,0.3)"/>
-    </g>
-
-    <!-- Glass rim highlight -->
-    <path d="M32 30 L148 30" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linecap="round"/>
-  </svg>
-</div>
-
-<div id="celebration"></div>
-
-<div class="buttons">
-  <button class="btn-drink" id="drinkBtn" onclick="logDrink()">Log a Drink</button>
-  <button class="btn-reset" onclick="resetIntake()">Reset</button>
-</div>
-
-<script>
-  const GOAL = 8;
-  const STORAGE_KEY = 'waterIntake';
-
-  const waterEl = document.getElementById('water');
-  const countEl = document.getElementById('count');
-  const goalEl = document.getElementById('goal');
-  const drinkBtn = document.getElementById('drinkBtn');
-  const bubblesEl = document.getElementById('bubbles');
-  const celebrationEl = document.getElementById('celebration');
-
-  goalEl.textContent = GOAL;
-
-  function getCount() {
-    return parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
-  }
-
-  function setCount(n) {
-    localStorage.setItem(STORAGE_KEY, n);
-  }
-
-  function updateGlass(count) {
-    const pct = Math.min(count / GOAL, 1);
-    // Glass interior runs from y=31 (top) to y=289 (bottom), height ~258
-    const maxHeight = 258;
-    const waterHeight = pct * maxHeight;
-    const waterY = 289 - waterHeight;
-
-    waterEl.setAttribute('y', waterY);
-    waterEl.setAttribute('height', waterHeight);
-
-    countEl.textContent = count;
-    drinkBtn.disabled = count >= GOAL;
-    bubblesEl.style.display = count > 0 ? 'block' : 'none';
-
-    if (count >= GOAL) {
-      celebrationEl.className = 'celebration';
-      celebrationEl.textContent = 'Goal reached! Great job staying hydrated!';
-    } else {
-      celebrationEl.className = '';
-      celebrationEl.textContent = '';
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polyglot Pro — Cognitive Language Acquisition Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            },
+            emerald: {
+              500: '#10b981',
+              600: '#059669',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --bg-primary: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-elevated: #f1f5f9;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --border-color: #cbd5e1;
+      --accent-shadow: #4338ca;
     }
-  }
 
-  function logDrink() {
-    let count = getCount();
-    if (count >= GOAL) return;
-    count++;
-    setCount(count);
-    updateGlass(count);
-  }
+    html.dark {
+      --bg-primary: #0b0f19;
+      --bg-card: #131b2e;
+      --bg-elevated: #1e293b;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --border-color: #334155;
+      --accent-shadow: #312e81;
+    }
 
-  function resetIntake() {
-    setCount(0);
-    updateGlass(0);
-  }
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      overflow-x: hidden;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
 
-  // Init
-  updateGlass(getCount());
-</script>
+    /* 3D Tactile Push-Buttons */
+    .btn-tactile {
+      position: relative;
+      border-bottom: 4px solid rgba(0, 0, 0, 0.35);
+      transition: transform 0.08s cubic-bezier(0.4, 0, 0.2, 1), border-bottom-width 0.08s ease, filter 0.15s ease;
+      user-select: none;
+    }
+    .btn-tactile:hover {
+      filter: brightness(1.06);
+    }
+    .btn-tactile:active:not(:disabled) {
+      transform: translateY(3px);
+      border-bottom-width: 1px;
+    }
+    .btn-tactile:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
 
+    .chip-tactile {
+      border: 2px solid var(--border-color);
+      border-bottom: 4px solid var(--border-color);
+      background-color: var(--bg-card);
+      transition: all 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+      user-select: none;
+    }
+    .chip-tactile:hover {
+      border-color: #6366f1;
+      transform: translateY(-1px);
+    }
+    .chip-tactile:active {
+      transform: translateY(3px);
+      border-bottom-width: 2px;
+    }
+
+    /* Interactive X-Ray Word Span */
+    .xray-word {
+      display: inline-block;
+      border-bottom: 2px dotted #6366f1;
+      cursor: pointer;
+      padding: 0 2px;
+      border-radius: 4px;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .xray-word:hover {
+      background-color: rgba(99, 102, 241, 0.2);
+      color: #818cf8;
+    }
+
+    /* Error Shake & Animations */
+    @keyframes shakeError {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-8px); }
+      40%, 80% { transform: translateX(8px); }
+    }
+    .animate-shake {
+      animation: shakeError 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes pulseWave {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+    .wave-bar {
+      animation: pulseWave 0.75s ease-in-out infinite;
+    }
+
+    @keyframes slideUpDrawer {
+      from { transform: translateY(100%); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .drawer-enter {
+      animation: slideUpDrawer 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row selection:bg-indigo-500 selection:text-white">
+
+  <!-- GLOBAL FLOATING X-RAY POPOVER -->
+  <div id="xray-popover" class="fixed z-50 hidden w-72 rounded-2xl p-4 shadow-2xl border border-indigo-500/40 bg-slate-900/95 text-white backdrop-blur-md transition-opacity duration-150">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <div class="flex items-center gap-2">
+          <span id="xray-term" class="text-lg font-extrabold text-indigo-300"></span>
+          <button id="xray-speak-btn" class="p-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/60 text-indigo-200 transition" title="Pronounce Word">
+            🔊
+          </button>
+        </div>
+        <p id="xray-meaning" class="text-sm font-semibold text-white mt-0.5"></p>
+      </div>
+      <button onclick="App.hideXRay()" class="text-slate-400 hover:text-white text-sm px-1.5">✕</button>
+    </div>
+    <div class="mt-3 pt-2.5 border-t border-slate-700/80 text-xs space-y-1.5">
+      <div class="flex justify-between">
+        <span class="text-slate-400">Root / Lemma:</span>
+        <span id="xray-lemma" class="font-mono text-amber-300 font-medium"></span>
+      </div>
+      <div class="flex justify-between">
+        <span class="text-slate-400">Morphology:</span>
+        <span id="xray-pos" class="text-emerald-300 font-medium text-right"></span>
+      </div>
+      <p id="xray-tip" class="text-slate-300 italic pt-1 leading-relaxed"></p>
+    </div>
+    <button id="xray-pin-btn" class="mt-3 w-full py-1.5 px-3 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white btn-tactile flex items-center justify-center gap-1.5">
+      <span>📌</span> <span id="xray-pin-label">Pin to Flashcards</span>
+    </button>
+  </div>
+
+  <!-- TOAST NOTIFICATION BANNER -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- DESKTOP LEFT SIDEBAR / MOBILE BOTTOM NAV -->
+  <aside class="w-full md:w-64 md:min-h-screen border-b md:border-b-0 md:border-r border-slate-300 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md flex md:flex-col justify-between z-30 fixed bottom-0 md:sticky md:top-0">
+    <!-- Brand Header (Desktop) -->
+    <div class="hidden md:flex items-center justify-between px-6 py-5 border-b border-slate-200 dark:border-slate-800">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center text-white font-black text-xl shadow-lg">
+          P
+        </div>
+        <div>
+          <h1 class="font-black tracking-tight text-lg leading-none">Polyglot Pro</h1>
+          <span class="text-[11px] font-semibold text-indigo-500 dark:text-indigo-400">FSRS + Cognitive Engine</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation Links -->
+    <nav class="flex md:flex-col justify-around md:justify-start w-full p-2 md:p-4 gap-1 md:gap-2">
+      <button onclick="App.switchView('dashboard')" data-nav="dashboard" class="nav-btn flex flex-col md:flex-row items-center gap-1 md:gap-3.5 px-3 md:px-4 py-2 md:py-3 rounded-xl font-bold text-xs md:text-sm transition-all">
+        <span class="text-lg md:text-xl">🗺️</span>
+        <span>Command Center</span>
+      </button>
+
+      <button onclick="App.switchView('city')" data-nav="city" class="nav-btn flex flex-col md:flex-row items-center gap-1 md:gap-3.5 px-3 md:px-4 py-2 md:py-3 rounded-xl font-bold text-xs md:text-sm transition-all">
+        <span class="text-lg md:text-xl">🏙️</span>
+        <span>The City (AI Roleplay)</span>
+      </button>
+
+      <button onclick="App.switchView('vault')" data-nav="vault" class="nav-btn relative flex flex-col md:flex-row items-center gap-1 md:gap-3.5 px-3 md:px-4 py-2 md:py-3 rounded-xl font-bold text-xs md:text-sm transition-all">
+        <span class="text-lg md:text-xl">🧠</span>
+        <span>FSRS Vault</span>
+        <span id="nav-fading-badge" class="ml-auto px-2 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40">0</span>
+      </button>
+
+      <button onclick="App.switchView('grammar')" data-nav="grammar" class="nav-btn flex flex-col md:flex-row items-center gap-1 md:gap-3.5 px-3 md:px-4 py-2 md:py-3 rounded-xl font-bold text-xs md:text-sm transition-all">
+        <span class="text-lg md:text-xl">📐</span>
+        <span>Grammar & Settings</span>
+      </button>
+    </nav>
+
+    <!-- Desktop Sidebar Footer Telemetry -->
+    <div class="hidden md:block p-4 m-4 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70 space-y-3">
+      <div class="flex items-center justify-between text-xs">
+        <span class="font-bold text-slate-500 dark:text-slate-400">FSRS RETENTION</span>
+        <span id="sidebar-retention-pct" class="font-extrabold text-emerald-500">94%</span>
+      </div>
+      <div class="w-full h-2 bg-slate-300 dark:bg-slate-700 rounded-full overflow-hidden">
+        <div id="sidebar-retention-bar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-500" style="width: 94%"></div>
+      </div>
+      <button onclick="App.startFadingReview()" class="w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs btn-tactile flex items-center justify-center gap-1.5">
+        <span>⚡</span> <span id="sidebar-review-cta">Review Fading Nodes</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT WORKSPACE -->
+  <main class="flex-1 max-w-5xl w-full mx-auto pb-24 md:pb-12 px-4 sm:px-6 pt-4">
+
+    <!-- TOP TELEMETRY BAR -->
+    <header class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-sm mb-6 flex flex-wrap items-center justify-between gap-3">
+      <!-- Language Switcher -->
+      <div class="flex items-center gap-2">
+        <label for="lang-select" class="sr-only">Select Language</label>
+        <select id="lang-select" onchange="App.changeLanguage(this.value)" class="bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-extrabold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+          <option value="es">🇪🇸 Spanish (ES)</option>
+          <option value="fr">🇫🇷 French (FR)</option>
+          <option value="ja">🇯🇵 Japanese (JA)</option>
+        </select>
+
+        <!-- CEFR Fluency Badge -->
+        <div class="px-3 py-1.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center gap-2">
+          <span class="text-xs font-black text-indigo-600 dark:text-indigo-400" id="telemetry-cefr">CEFR A1.2</span>
+          <div class="w-14 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden hidden sm:block">
+            <div id="telemetry-cefr-bar" class="h-full bg-indigo-500" style="width: 35%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Metrics: Active Words, Flex-Streak, Commuter Audio Mode, Theme Toggle -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <!-- Active Vocabulary Pill -->
+        <button onclick="App.switchView('vault')" class="px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-extrabold text-emerald-600 dark:text-emerald-400 transition flex items-center gap-1.5">
+          <span>📚</span>
+          <span id="telemetry-vocab-count">0 Active Words</span>
+        </button>
+
+        <!-- Fading Queue Badge -->
+        <button onclick="App.startFadingReview()" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-extrabold text-amber-600 dark:text-amber-400 transition flex items-center gap-1.5">
+          <span>⏳</span>
+          <span id="telemetry-fading-text">0 Fading</span>
+        </button>
+
+        <!-- Weekly Flex-Streak Pill -->
+        <div class="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center gap-2" title="Flex-Streak: Missing 1 day never resets your momentum">
+          <span class="text-xs font-extrabold text-rose-600 dark:text-rose-400" id="telemetry-streak-label">4/5 Weekly 🔥</span>
+          <div id="telemetry-streak-days" class="hidden lg:flex items-center gap-1"></div>
+        </div>
+
+        <!-- Hands-Free Commuter Toggle -->
+        <button id="commuter-toggle-btn" onclick="App.toggleCommuterMode()" class="px-3 py-1.5 rounded-xl border text-xs font-extrabold transition flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300" title="Hands-Free Audio & Voice Mode">
+          <span>🎧</span>
+          <span class="hidden sm:inline" id="commuter-label">Commuter: OFF</span>
+        </button>
+
+        <!-- Dark/Light Theme Toggle -->
+        <button onclick="App.toggleTheme()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-indigo-500 transition text-sm" title="Toggle Dark/Light Theme">
+          <span id="theme-icon">🌙</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- VIEW 1: THE COMMAND CENTER (SKILL PATH)    -->
+    <!-- ========================================== -->
+    <section id="view-dashboard" class="view-section space-y-6">
+      <!-- Hero Banner -->
+      <div class="rounded-3xl p-6 bg-gradient-to-r from-indigo-600 via-indigo-700 to-slate-900 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div class="space-y-1.5">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold backdrop-blur-sm">
+            <span>🔬</span>
+            <span>Interactive Morphological X-Ray Enabled — Click any foreign word!</span>
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-black tracking-tight" id="dashboard-welcome-title">Spanish Cognitive Path</h2>
+          <p class="text-indigo-100 text-sm max-w-xl">
+            Every node adapts from <strong class="text-white">Tier 1 Recognition (Word Bank)</strong> → <strong class="text-white">Tier 2 Assisted Ghost Recall</strong> → <strong class="text-white">Tier 3 Pure Production</strong> based on your FSRS stability & response speed.
+          </p>
+        </div>
+        <div class="flex flex-col sm:items-end gap-2 w-full sm:w-auto">
+          <button onclick="App.startAdaptiveLesson()" class="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm btn-tactile shadow-lg flex items-center justify-center gap-2">
+            <span>🚀</span>
+            <span>Launch Smart 10-Step Lesson</span>
+          </button>
+          <span class="text-[11px] text-indigo-200 font-medium">Keyboard Ready: [1-9] chips • [Space] audio • [Enter] submit</span>
+        </div>
+      </div>
+
+      <!-- Interactive Thematic Units & Skill Map -->
+      <div id="skill-map-container" class="space-y-8"></div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- VIEW 3: "THE CITY" — AI ROLEPLAY SANDBOX   -->
+    <!-- ========================================== -->
+    <section id="view-city" class="view-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-black">🏙️ The City — Immersive Roleplay Sandbox</h2>
+          <p class="text-sm text-slate-500 dark:text-slate-400">
+            Complete practical real-world missions using voice or text. Every NPC word is X-Ray clickable.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="roleplay-engine-badge" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            ⚡ Offline Intent & Grammar Engine Active
+          </span>
+        </div>
+      </div>
+
+      <!-- Location Cards Grid -->
+      <div id="city-locations-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <!-- Active Chat Interface & Mission Checklist -->
+      <div id="roleplay-workspace" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Mission Sidebar -->
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-4">
+            <div class="flex items-center gap-3">
+              <div id="rp-npc-avatar" class="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-2xl">☕</div>
+              <div>
+                <h3 id="rp-title" class="font-black text-base">Select a Location</h3>
+                <p id="rp-npc-name" class="text-xs text-slate-500 dark:text-slate-400 font-semibold"></p>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-200 dark:border-slate-800">
+              <h4 class="text-xs font-black uppercase tracking-wider text-slate-400 mb-3">Mission Objectives</h4>
+              <ul id="rp-missions-list" class="space-y-2.5 text-sm"></ul>
+            </div>
+
+            <div class="pt-3 border-t border-slate-200 dark:border-slate-800">
+              <h4 class="text-xs font-black uppercase tracking-wider text-slate-400 mb-2">Useful Target Phrases (Click for X-Ray)</h4>
+              <div id="rp-helper-phrases" class="flex flex-wrap gap-1.5"></div>
+            </div>
+          </div>
+
+          <button onclick="App.resetRoleplaySession()" class="w-full py-2.5 px-4 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-extrabold btn-tactile">
+            🔄 Restart Conversation
+          </button>
+        </div>
+
+        <!-- WhatsApp / iMessage Style Live Chat & Voice Box -->
+        <div class="lg:col-span-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col h-[520px] overflow-hidden">
+          <!-- Chat Header -->
+          <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="rp-chat-header-title" class="font-bold text-sm">Live Conversation</span>
+            </div>
+            <button onclick="App.toggleTurtleSpeed()" id="rp-turtle-btn" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-200 dark:bg-slate-700 hover:bg-indigo-500 hover:text-white transition">
+              🐢 1.0x Normal Speed
+            </button>
+          </div>
+
+          <!-- Messages Scroll Feed -->
+          <div id="rp-chat-feed" class="flex-1 p-5 overflow-y-auto space-y-4"></div>
+
+          <!-- Input Bar -->
+          <div class="p-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90 flex items-center gap-2">
+            <button id="rp-mic-btn" onclick="App.startRoleplayVoiceInput()" class="p-3 rounded-xl bg-indigo-600/20 hover:bg-indigo-600 text-indigo-400 hover:text-white border border-indigo-500/30 transition btn-tactile" title="Speak Reply (Web Speech STT)">
+              🎙️
+            </button>
+            <input id="rp-user-input" type="text" placeholder="Type or speak your response in the target language..." onkeydown="if(event.key==='Enter') App.sendRoleplayMessage()" class="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button onclick="App.sendRoleplayMessage()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm btn-tactile">
+              Send
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- VIEW 4: KNOWLEDGE GRAPH & FSRS VAULT       -->
+    <!-- ========================================== -->
+    <section id="view-vault" class="view-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-black">🧠 FSRS Memory Vault & Morphological Graph</h2>
+          <p class="text-sm text-slate-500 dark:text-slate-400">
+            Retrievability follows <code class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-indigo-400 font-mono">R(t, S) = (1 + t / (9 · S))⁻¹</code> with response-time stability multipliers.
+          </p>
+        </div>
+        <button onclick="App.startWeakestTenDrill()" class="px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm btn-tactile flex items-center gap-2 self-start sm:self-auto">
+          <span>🔥</span>
+          <span>Practice Weakest 10 Now</span>
+        </button>
+      </div>
+
+      <!-- Filter Tabs & Search -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-2">
+          <button onclick="App.setVaultFilter('ALL')" data-vault-tab="ALL" class="vault-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white">All Nodes</button>
+          <button onclick="App.setVaultFilter('FADING')" data-vault-tab="FADING" class="vault-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-200 dark:bg-slate-800">Fading Soon (R &lt; 85%)</button>
+          <button onclick="App.setVaultFilter('GRAMMAR')" data-vault-tab="GRAMMAR" class="vault-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-200 dark:bg-slate-800">Syntactic / Grammar Rules</button>
+          <button onclick="App.setVaultFilter('PINNED')" data-vault-tab="PINNED" class="vault-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-200 dark:bg-slate-800">📌 Pinned Flashcards</button>
+        </div>
+        <input id="vault-search" type="text" oninput="App.renderVault()" placeholder="Search lemma, meaning, or CEFR..." class="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs font-medium w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+
+      <!-- Vault Cards Grid -->
+      <div id="vault-nodes-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- VIEW 5: GRAMMAR REFERENCE & SETTINGS       -->
+    <!-- ========================================== -->
+    <section id="view-grammar" class="view-section hidden space-y-8">
+      <!-- Grammar Reference Cheat Sheets -->
+      <div class="space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-2xl font-black">📐 Interactive Grammar & Conjugation Reference</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400">Click any paradigm example to hear instant native pronunciation.</p>
+          </div>
+          <input id="grammar-search" type="text" oninput="App.renderGrammarReference()" placeholder="Filter grammar patterns..." class="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs font-medium w-full sm:w-64" />
+        </div>
+        <div id="grammar-cards-container" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+
+      <!-- Settings, Persistence & Developer God-Mode -->
+      <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-6">
+        <h3 class="text-xl font-black border-b border-slate-200 dark:border-slate-800 pb-3">⚙️ Engine Configuration & Developer Tools</h3>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- Left Column: Audio, Streak & API Key -->
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs font-black uppercase text-slate-400 mb-1.5">Optional Live LLM API Key (Gemini or OpenAI)</label>
+              <input id="settings-api-key" type="password" onchange="App.saveSettings()" placeholder="AIzaSy... or sk-... (Stored only in localStorage)" class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs font-mono" />
+              <p class="text-[11px] text-slate-500 mt-1">When provided, The City NPCs improvise dynamically using 90% your mastered FSRS nodes + 10% new nodes.</p>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs font-bold mb-1">
+                <span>Weekly Flex-Streak Goal</span>
+                <span id="settings-streak-val" class="text-indigo-400">5 days / week</span>
+              </div>
+              <input id="settings-streak-slider" type="range" min="3" max="7" value="5" oninput="App.updateStreakTarget(this.value)" class="w-full accent-indigo-500 cursor-pointer" />
+            </div>
+
+            <div class="flex items-center justify-between pt-2">
+              <span class="text-sm font-bold">Procedural Web Audio Synthesizer (SoundFX)</span>
+              <input id="settings-sfx-toggle" type="checkbox" checked onchange="App.saveSettings()" class="w-5 h-5 accent-indigo-600 rounded cursor-pointer" />
+            </div>
+
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold">Auto-Play Native TTS on Exercise Load</span>
+              <input id="settings-tts-toggle" type="checkbox" checked onchange="App.saveSettings()" class="w-5 h-5 accent-indigo-600 rounded cursor-pointer" />
+            </div>
+          </div>
+
+          <!-- Right Column: Save File Export/Import & Demo God-Mode -->
+          <div class="space-y-4">
+            <div class="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+              <h4 class="text-xs font-black uppercase tracking-wider text-indigo-400">Client-Side State Persistence (.JSON)</h4>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Backup or transfer your entire FSRS memory graph (`polyglot_pro_state_v1`).</p>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="App.exportSaveFile()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold btn-tactile">
+                  ⬇️ Export Save (.json)
+                </button>
+                <label class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-xs font-extrabold btn-tactile cursor-pointer">
+                  ⬆️ Import Save (.json)
+                  <input type="file" accept=".json" onchange="App.importSaveFile(event)" class="hidden" />
+                </label>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+              <h4 class="text-xs font-black uppercase tracking-wider text-amber-400">🛠️ Developer "Demo God-Mode" Telemetry</h4>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="App.godModeUnlockAll()" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black btn-tactile">
+                  👑 Unlock All & Boost Mastery
+                </button>
+                <button onclick="App.godModeSimulateDecay()" class="px-3 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-black btn-tactile">
+                  ⏳ Simulate 7-Day Memory Decay
+                </button>
+                <button onclick="App.godModeReset()" class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold btn-tactile">
+                  🧹 Factory Reset
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 2: FULLSCREEN 10-STEP LESSON ENGINE OVERLAY          -->
+  <!-- ========================================================= -->
+  <div id="lesson-overlay" class="fixed inset-0 z-40 hidden bg-slate-50 dark:bg-slate-950 flex flex-col justify-between overflow-y-auto">
+    <!-- Top Lesson Header -->
+    <div class="max-w-3xl w-full mx-auto px-4 pt-5 pb-3 flex items-center gap-4">
+      <button onclick="App.closeLessonModal()" class="p-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-rose-500 hover:text-white font-black text-sm transition" title="Exit Lesson">
+        ✕
+      </button>
+
+      <!-- Progress Bar -->
+      <div class="flex-1 h-3.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden p-0.5">
+        <div id="lesson-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 rounded-full transition-all duration-300" style="width: 10%"></div>
+      </div>
+
+      <!-- Turtle Speed Button -->
+      <button onclick="App.toggleTurtleSpeed()" id="lesson-turtle-btn" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-extrabold hover:border-indigo-500 border border-transparent transition">
+        🐢 1.0x
+      </button>
+
+      <!-- Combo Streak Badge -->
+      <div id="lesson-combo-badge" class="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 font-black text-xs">
+        1x Streak
+      </div>
+    </div>
+
+    <!-- Center Dynamic Exercise Stage -->
+    <div class="flex-1 max-w-3xl w-full mx-auto px-4 py-4 flex flex-col justify-center">
+      <div id="lesson-stage-card" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-xl space-y-6">
+        <!-- Populated dynamically by the 6 Exercise Renderers -->
+      </div>
+    </div>
+
+    <!-- Bottom Action / Feedback Drawer -->
+    <div id="lesson-bottom-bar" class="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/95 backdrop-blur-md p-4 sm:p-6">
+      <div class="max-w-3xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div id="lesson-feedback-content" class="flex-1">
+          <p class="text-xs text-slate-400 font-semibold">
+            Tip: Click any underlined target word for Morphological X-Ray. Press <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono">Enter</kbd> to submit.
+          </p>
+        </div>
+        <div class="flex items-center gap-3 self-end sm:self-auto w-full sm:w-auto">
+          <button id="lesson-skip-btn" onclick="App.skipCurrentStep()" class="px-4 py-3.5 rounded-2xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-extrabold">
+            Skip
+          </button>
+          <button id="lesson-submit-btn" onclick="App.handleLessonPrimaryAction()" class="flex-1 sm:flex-initial px-8 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm btn-tactile">
+            Check Answer [Enter]
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- COMPLETE APPLICATION LOGIC, FSRS, AUDIO & CURRICULUM DB   -->
+  <!-- ========================================================= -->
+  <script>
+    /**
+     * 1. ZERO-ASSET PROCEDURAL WEB AUDIO SYNTHESIZER (SoundFX)
+     */
+    class SoundFXEngine {
+      constructor() {
+        this.ctx = null;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      isEnabled() {
+        return App?.state?.settings?.sfx !== false;
+      }
+
+      playTap() {
+        if (!this.isEnabled()) return;
+        try {
+          this.init();
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(180, now + 0.025);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.028);
+        } catch (e) {}
+      }
+
+      playCorrect() {
+        if (!this.isEnabled()) return;
+        try {
+          this.init();
+          const now = this.ctx.currentTime;
+          const notes = [523.25, 659.25]; // C5 -> E5/G5 chime
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            const start = now + idx * 0.095;
+            osc.frequency.setValueAtTime(freq, start);
+            if (idx === 1) osc.frequency.setValueAtTime(783.99, start + 0.02); // G5
+            gain.gain.setValueAtTime(0.22, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.32);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.34);
+          });
+        } catch (e) {}
+      }
+
+      playError() {
+        if (!this.isEnabled()) return;
+        try {
+          this.init();
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(150, now);
+          osc.frequency.linearRampToValueAtTime(82, now + 0.26);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        } catch (e) {}
+      }
+
+      playFanfare() {
+        if (!this.isEnabled()) return;
+        try {
+          this.init();
+          const now = this.ctx.currentTime;
+          const chord = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+          chord.forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            const start = now + i * 0.09;
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.2, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.48);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.5);
+          });
+        } catch (e) {}
+      }
+    }
+
+    const SoundFX = new SoundFXEngine();
+
+    /**
+     * 2. MULTI-LANGUAGE CURRICULUM DATABASE (Spanish, French, Japanese)
+     */
+    const CURRICULUM_DB = {
+      es: {
+        name: "Spanish",
+        flag: "🇪🇸",
+        voiceCode: "es-ES",
+        units: [
+          { id: 1, title: "Unit 1: Café & Ordering", subtitle: "Polite requests, gender agreement & prepositions", cefr: "A1.1" },
+          { id: 2, title: "Unit 2: Transit & Directions", subtitle: "Locating places with Estar, Ir a & imperatives", cefr: "A1.2" },
+          { id: 3, title: "Unit 3: Socializing & Past Tense", subtitle: "Preterite experiences, plans & time markers", cefr: "A1.3" },
+          { id: 4, title: "Unit 4: Emergencies & Health", subtitle: "Medical needs, Doler, obligations & work", cefr: "A2.1" }
+        ],
+        nodes: [
+          // UNIT 1 (11 Nodes)
+          { id: "es_u1_n1", unit: 1, type: "LEXICAL", cefr: "A1.1", term: "quiero", root: "querer (to want)", translation: "I want", morphology: "1st Sing. Pres. (Stem e→ie)", grammarTip: "Use 'quiero' + noun or infinitive verb to state desires directly." },
+          { id: "es_u1_n2", unit: 1, type: "PHRASAL", cefr: "A1.1", term: "disculpe", root: "disculpar (to excuse)", translation: "excuse me (formal)", morphology: "3rd Sing. Imperative (Usted)", grammarTip: "Use 'disculpe' to politely get a waiter or stranger's attention." },
+          { id: "es_u1_n3", unit: 1, type: "LEXICAL", cefr: "A1.1", term: "café", root: "el café", translation: "coffee / café", morphology: "Noun • Masculine Singular", grammarTip: "Takes masculine article 'un café' or 'el café'. Watch the acute accent on é." },
+          { id: "es_u1_n4", unit: 1, type: "LEXICAL", cefr: "A1.1", term: "leche", root: "la leche", translation: "milk", morphology: "Noun • Feminine Singular", grammarTip: "Uncountable nouns after 'con' or 'sin' omit the article: 'con leche'." },
+          { id: "es_u1_n5", unit: 1, type: "SYNTACTIC", cefr: "A1.1", term: "sin", root: "sin (preposition)", translation: "without", morphology: "Preposition", grammarTip: "Never follow 'sin' with 'un/una' before mass nouns: 'sin azúcar' (without sugar)." },
+          { id: "es_u1_n6", unit: 1, type: "LEXICAL", cefr: "A1.1", term: "azúcar", root: "el/la azúcar", translation: "sugar", morphology: "Noun • Singular", grammarTip: "Has a written accent on the 'ú' because stress falls on the second-to-last syllable ending in 'r'." },
+          { id: "es_u1_n7", unit: 1, type: "PHRASAL", cefr: "A1.1", term: "la cuenta", root: "contar / cuenta", translation: "the bill / check", morphology: "Noun • Feminine Singular", grammarTip: "Ask '¿Me trae la cuenta, por favor?' at the end of a meal." },
+          { id: "es_u1_n8", unit: 1, type: "LEXICAL", cefr: "A1.1", term: "agua", root: "el agua (f.)", translation: "water", morphology: "Noun • Feminine (takes 'el' in sing.)", grammarTip: "Takes masculine 'el' for phonetic flow ('el agua'), but adjectives remain feminine ('agua fría')." },
+          { id: "es_u1_n9", unit: 1, type: "SYNTACTIC", cefr: "A1.1", term: "para", root: "para (preposition)", translation: "for (recipient / goal)", morphology: "Preposition", grammarTip: "Use 'para' for recipients or destinations ('una mesa para dos')." },
+          { id: "es_u1_n10", unit: 1, type: "LEXICAL", cefr: "A1.1", term: "mesa", root: "la mesa", translation: "table", morphology: "Noun • Feminine Singular", grammarTip: "Feminine noun: 'una mesa libre' (a free table)." },
+          { id: "es_u1_n11", unit: 1, type: "PHRASAL", cefr: "A1.1", term: "por favor", root: "por + favor", translation: "please", morphology: "Polite Discourse Marker", grammarTip: "Literally 'by favor'—uses 'por' (means/exchange), never 'para'." },
+
+          // UNIT 2 (10 Nodes)
+          { id: "es_u2_n1", unit: 2, type: "SYNTACTIC", cefr: "A1.2", term: "está", root: "estar (to be located)", translation: "is located / is", morphology: "3rd Sing. Pres. Indicative", grammarTip: "Always use 'estar' (never 'ser') for physical locations of buildings or people." },
+          { id: "es_u2_n2", unit: 2, type: "LEXICAL", cefr: "A1.2", term: "dónde", root: "dónde (interrogative)", translation: "where", morphology: "Interrogative Adverb", grammarTip: "Carries an accent mark 'ó' whenever used in a direct or indirect question." },
+          { id: "es_u2_n3", unit: 2, type: "LEXICAL", cefr: "A1.2", term: "estación", root: "la estación", translation: "station", morphology: "Noun • Feminine Singular", grammarTip: "All Spanish nouns ending in '-ción' are feminine ('la estación de metro')." },
+          { id: "es_u2_n4", unit: 2, type: "LEXICAL", cefr: "A1.2", term: "boleto", root: "el boleto / billete", translation: "ticket", morphology: "Noun • Masculine Singular", grammarTip: "Used across Latin America for train, bus, or metro tickets." },
+          { id: "es_u2_n5", unit: 2, type: "SYNTACTIC", cefr: "A1.2", term: "voy", root: "ir (to go)", translation: "I go / I am going", morphology: "1st Sing. Pres. Irregular", grammarTip: "Combine 'voy + a + place/infinitive' to express movement or near future." },
+          { id: "es_u2_n6", unit: 2, type: "LEXICAL", cefr: "A1.2", term: "derecha", root: "la derecha", translation: "right (direction)", morphology: "Noun • Feminine", grammarTip: "Use 'a la derecha' for 'to the right'." },
+          { id: "es_u2_n7", unit: 2, type: "LEXICAL", cefr: "A1.2", term: "izquierda", root: "la izquierda", translation: "left (direction)", morphology: "Noun • Feminine", grammarTip: "Use 'a la izquierda' for 'to the left'." },
+          { id: "es_u2_n8", unit: 2, type: "LEXICAL", cefr: "A1.2", term: "cerca", root: "cerca de", translation: "near / close", morphology: "Adverb of Place", grammarTip: "Followed by 'de' when naming what it is close to: 'cerca de aquí'." },
+          { id: "es_u2_n9", unit: 2, type: "LEXICAL", cefr: "A1.2", term: "hotel", root: "el hotel", translation: "hotel", morphology: "Noun • Masculine Singular", grammarTip: "Remember the 'h' is completely silent in Spanish." },
+          { id: "es_u2_n10", unit: 2, type: "SYNTACTIC", cefr: "A1.2", term: "hay", root: "haber (impersonal)", translation: "there is / there are", morphology: "Impersonal Present Form", grammarTip: "Use 'hay' for existence ('¿Hay un banco cerca?') and 'está' for specific location." },
+
+          // UNIT 3 (10 Nodes)
+          { id: "es_u3_n1", unit: 3, type: "LEXICAL", cefr: "A1.3", term: "ayer", root: "ayer", translation: "yesterday", morphology: "Temporal Adverb", grammarTip: "Triggers the Preterite past tense for completed actions." },
+          { id: "es_u3_n2", unit: 3, type: "SYNTACTIC", cefr: "A1.3", term: "comí", root: "comer (to eat)", translation: "I ate", morphology: "1st Sing. Preterite Past", grammarTip: "Regular -er/-ir preterite 1st person ends in accented '-í'." },
+          { id: "es_u3_n3", unit: 3, type: "SYNTACTIC", cefr: "A1.3", term: "hablé", root: "hablar (to speak)", translation: "I spoke", morphology: "1st Sing. Preterite Past", grammarTip: "Without the accent on '-é', 'hable' changes to present subjunctive!" },
+          { id: "es_u3_n4", unit: 3, type: "SYNTACTIC", cefr: "A1.3", term: "fuimos", root: "ir / ser", translation: "we went", morphology: "1st Plural Preterite Irregular", grammarTip: "'Ir' and 'Ser' share the exact same preterite forms; context clarifies meaning." },
+          { id: "es_u3_n5", unit: 3, type: "LEXICAL", cefr: "A1.3", term: "amigos", root: "el amigo", translation: "friends", morphology: "Noun • Masculine Plural", grammarTip: "Refers to a group of male or mixed-gender friends." },
+          { id: "es_u3_n6", unit: 3, type: "LEXICAL", cefr: "A1.3", term: "tarde", root: "la tarde", translation: "afternoon / late", morphology: "Noun (f.) / Adverb", grammarTip: "As a noun: 'por la tarde' (in the afternoon). As an adverb: 'llegué tarde' (I arrived late)." },
+          { id: "es_u3_n7", unit: 3, type: "SYNTACTIC", cefr: "A1.3", term: "gustó", root: "gustar (to please)", translation: "it pleased / I liked", morphology: "3rd Sing. Preterite", grammarTip: "Matches the singular thing liked: 'Me gustó mucho la cena'." },
+          { id: "es_u3_n8", unit: 3, type: "LEXICAL", cefr: "A1.3", term: "cena", root: "la cena", translation: "dinner", morphology: "Noun • Feminine Singular", grammarTip: "Related to the verb 'cenar' (to eat dinner)." },
+          { id: "es_u3_n9", unit: 3, type: "LEXICAL", cefr: "A1.3", term: "mucho", root: "mucho", translation: "a lot / very much", morphology: "Adverb / Quantifier", grammarTip: "As an adverb modifying a verb ('gustó mucho'), it never changes gender." },
+          { id: "es_u3_n10", unit: 3, type: "LEXICAL", cefr: "A1.3", term: "anoche", root: "anoche", translation: "last night", morphology: "Temporal Adverb", grammarTip: "Single word for 'last night' (never say 'última noche' for yesterday night)." },
+
+          // UNIT 4 (10 Nodes)
+          { id: "es_u4_n1", unit: 4, type: "LEXICAL", cefr: "A2.1", term: "necesito", root: "necesitar (to need)", translation: "I need", morphology: "1st Sing. Pres. Indicative", grammarTip: "Followed by a noun or an infinitive verb ('necesito ver a un médico')." },
+          { id: "es_u4_n2", unit: 4, type: "LEXICAL", cefr: "A2.1", term: "médico", root: "el médico / la médica", translation: "doctor", morphology: "Noun • Masculine Singular", grammarTip: "Requires the personal 'a' when direct object of a verb: 'ver a un médico'." },
+          { id: "es_u4_n3", unit: 4, type: "SYNTACTIC", cefr: "A2.1", term: "duele", root: "doler (to hurt/ache)", translation: "it hurts", morphology: "3rd Sing. Pres. (Stem o→ue)", grammarTip: "Works like 'gustar': 'Me duele la cabeza' (literally: the head hurts to me)." },
+          { id: "es_u4_n4", unit: 4, type: "LEXICAL", cefr: "A2.1", term: "cabeza", root: "la cabeza", translation: "head", morphology: "Noun • Feminine Singular", grammarTip: "Spanish uses definite article 'la cabeza' rather than 'mi cabeza' with body parts." },
+          { id: "es_u4_n5", unit: 4, type: "LEXICAL", cefr: "A2.1", term: "farmacia", root: "la farmacia", translation: "pharmacy", morphology: "Noun • Feminine Singular", grammarTip: "Look for a glowing green cross sign in Spanish-speaking cities." },
+          { id: "es_u4_n6", unit: 4, type: "LEXICAL", cefr: "A2.1", term: "receta", root: "la receta", translation: "prescription / recipe", morphology: "Noun • Feminine Singular", grammarTip: "Means medical prescription in a pharmacy, or cooking recipe in a kitchen." },
+          { id: "es_u4_n7", unit: 4, type: "LEXICAL", cefr: "A2.1", term: "urgente", root: "urgente", translation: "urgent", morphology: "Adjective (Invariable gender)", grammarTip: "Adjectives ending in '-e' modify both masculine and feminine nouns identically." },
+          { id: "es_u4_n8", unit: 4, type: "LEXICAL", cefr: "A2.1", term: "ayuda", root: "la ayuda / ayudar", translation: "help", morphology: "Noun • Feminine Singular", grammarTip: "Cry '¡Ayuda!' in an emergency or 'Necesito ayuda'." },
+          { id: "es_u4_n9", unit: 4, type: "SYNTACTIC", cefr: "A2.1", term: "puedo", root: "poder (to be able to)", translation: "I can", morphology: "1st Sing. Pres. (Stem o→ue)", grammarTip: "Directly followed by a bare infinitive: '¿Puedo pagar con tarjeta?'." },
+          { id: "es_u4_n10", unit: 4, type: "SYNTACTIC", cefr: "A2.1", term: "tengo que", root: "tener que + inf.", translation: "I have to / must", morphology: "Obligation Periphrasis", grammarTip: "Always include 'que' between 'tengo' and the infinitive verb." }
+        ],
+        sentences: [
+          {
+            id: "es_s_01",
+            unit: 1,
+            nodeIds: ["es_u1_n2", "es_u1_n1", "es_u1_n3", "es_u1_n4", "es_u1_n5", "es_u1_n6", "es_u1_n11"],
+            target: "Disculpe, quiero un café con leche sin azúcar, por favor.",
+            english: "Excuse me, I want a coffee with milk without sugar, please.",
+            literal: "Excuse-me, I-want a coffee with milk without sugar, by favor.",
+            clozeWord: "sin",
+            clozeContext: "Camarero: ¿Con azúcar? — Cliente: No, ___ azúcar, por favor.",
+            npcPrompt: "Hola, buenos días. ¿Qué desea tomar hoy?",
+            words: [
+              { word: "Disculpe,", lemma: "disculpar", meaning: "Excuse me (formal)", pos: "Verb (Imperative)" },
+              { word: "quiero", lemma: "querer", meaning: "I want", pos: "Verb (1st Sing. Pres.)" },
+              { word: "un", lemma: "un", meaning: "a / one (masc.)", pos: "Article (Masc.)" },
+              { word: "café", lemma: "café", meaning: "coffee", pos: "Noun (Masc.)" },
+              { word: "con", lemma: "con", meaning: "with", pos: "Preposition" },
+              { word: "leche", lemma: "leche", meaning: "milk", pos: "Noun (Fem.)" },
+              { word: "sin", lemma: "sin", meaning: "without", pos: "Preposition" },
+              { word: "azúcar,", lemma: "azúcar", meaning: "sugar", pos: "Noun" },
+              { word: "por", lemma: "por", meaning: "by / for", pos: "Preposition" },
+              { word: "favor.", lemma: "favor", meaning: "favor (please)", pos: "Noun" }
+            ],
+            distractors: ["una", "para", "quieres", "agua"],
+            grammarRuleId: "es_g_con_sin",
+            grammarExplanation: "In Spanish, 'con' (with) and 'sin' (without) omit indefinite articles before uncountable food nouns like 'leche' or 'azúcar'. Additionally, 'café' is masculine ('un café')."
+          },
+          {
+            id: "es_s_02",
+            unit: 1,
+            nodeIds: ["es_u1_n1", "es_u1_n10", "es_u1_n9", "es_u1_n8", "es_u1_n7"],
+            target: "Quiero una mesa para dos y agua fría, por favor.",
+            english: "I want a table for two and cold water, please.",
+            literal: "I-want a table for two and water cold, by favor.",
+            clozeWord: "para",
+            clozeContext: "Recepción: ¿Cuántas personas? — Cliente: Una mesa ___ dos personas.",
+            npcPrompt: "¡Bienvenido al restaurante! ¿En qué puedo ayudarle?",
+            words: [
+              { word: "Quiero", lemma: "querer", meaning: "I want", pos: "Verb (1st Sing. Pres.)" },
+              { word: "una", lemma: "una", meaning: "a (fem.)", pos: "Article (Fem.)" },
+              { word: "mesa", lemma: "mesa", meaning: "table", pos: "Noun (Fem.)" },
+              { word: "para", lemma: "para", meaning: "for (recipient/purpose)", pos: "Preposition" },
+              { word: "dos", lemma: "dos", meaning: "two", pos: "Number" },
+              { word: "y", lemma: "y", meaning: "and", pos: "Conjunction" },
+              { word: "agua", lemma: "agua", meaning: "water", pos: "Noun (Fem.)" },
+              { word: "fría,", lemma: "frío", meaning: "cold (fem. agreement)", pos: "Adjective (Fem.)" },
+              { word: "por", lemma: "por", meaning: "for", pos: "Preposition" },
+              { word: "favor.", lemma: "favor", meaning: "please", pos: "Noun" }
+            ],
+            distractors: ["por", "un", "frío", "cuenta"],
+            grammarRuleId: "es_g_por_para",
+            grammarExplanation: "Use 'para' to indicate the intended recipient or capacity ('una mesa para dos'). Even though 'agua' takes 'el' in singular, it is feminine, so adjectives must end in '-a' ('agua fría')."
+          },
+          {
+            id: "es_s_03",
+            unit: 2,
+            nodeIds: ["es_u2_n2", "es_u2_n1", "es_u2_n3", "es_u2_n8", "es_u2_n9"],
+            target: "Disculpe, ¿dónde está la estación de metro cerca del hotel?",
+            english: "Excuse me, where is the metro station near the hotel?",
+            literal: "Excuse-me, where is-located the station of metro near of-the hotel?",
+            clozeWord: "está",
+            clozeContext: "Turista: Perdón, ¿dónde ___ la estación central?",
+            npcPrompt: "Hola, pareces perdido. ¿Qué lugar buscas en la ciudad?",
+            words: [
+              { word: "Disculpe,", lemma: "disculpar", meaning: "Excuse me", pos: "Verb (Imperative)" },
+              { word: "¿dónde", lemma: "dónde", meaning: "where", pos: "Interrogative" },
+              { word: "está", lemma: "estar", meaning: "is located", pos: "Verb (3rd Sing. Pres.)" },
+              { word: "la", lemma: "la", meaning: "the (fem.)", pos: "Article (Fem.)" },
+              { word: "estación", lemma: "estación", meaning: "station", pos: "Noun (Fem.)" },
+              { word: "de", lemma: "de", meaning: "of", pos: "Preposition" },
+              { word: "metro", lemma: "metro", meaning: "metro / subway", pos: "Noun (Masc.)" },
+              { word: "cerca", lemma: "cerca", meaning: "near", pos: "Adverb" },
+              { word: "del", lemma: "de + el", meaning: "of the (contraction)", pos: "Preposition + Article" },
+              { word: "hotel?", lemma: "hotel", meaning: "hotel", pos: "Noun (Masc.)" }
+            ],
+            distractors: ["es", "el", "lejos", "voy"],
+            grammarRuleId: "es_g_ser_estar",
+            grammarExplanation: "For physical locations of buildings, stations, or people, always use 'estar' ('¿dónde está?'), never 'ser' ('es'). Also remember 'de + el' contracts to 'del'."
+          },
+          {
+            id: "es_s_04",
+            unit: 2,
+            nodeIds: ["es_u2_n5", "es_u2_n4", "es_u2_n6", "es_u2_n10"],
+            target: "Voy a comprar un boleto en la máquina a la derecha.",
+            english: "I am going to buy a ticket at the machine on the right.",
+            literal: "I-go to to-buy a ticket in the machine to the right.",
+            clozeWord: "Voy",
+            clozeContext: "Amigo: ¿Tienes tu boleto? — Tú: Todavía no, ___ a comprar uno ahora.",
+            npcPrompt: "El tren sale en cinco minutos. ¿Qué vas a hacer ahora?",
+            words: [
+              { word: "Voy", lemma: "ir", meaning: "I go / I am going", pos: "Verb (1st Sing. Pres.)" },
+              { word: "a", lemma: "a", meaning: "to", pos: "Preposition" },
+              { word: "comprar", lemma: "comprar", meaning: "to buy", pos: "Verb (Infinitive)" },
+              { word: "un", lemma: "un", meaning: "a (masc.)", pos: "Article" },
+              { word: "boleto", lemma: "boleto", meaning: "ticket", pos: "Noun (Masc.)" },
+              { word: "en", lemma: "en", meaning: "at / in", pos: "Preposition" },
+              { word: "la", lemma: "la", meaning: "the (fem.)", pos: "Article" },
+              { word: "máquina", lemma: "máquina", meaning: "machine", pos: "Noun (Fem.)" },
+              { word: "a", lemma: "a", meaning: "to", pos: "Preposition" },
+              { word: "la", lemma: "la", meaning: "the", pos: "Article" },
+              { word: "derecha.", lemma: "derecha", meaning: "right", pos: "Noun (Fem.)" }
+            ],
+            distractors: ["vas", "una", "izquierda", "por"],
+            grammarRuleId: "es_g_ir_a",
+            grammarExplanation: "The near-future construction requires 'ir (conjugated) + a + infinitive' ('Voy a comprar'). Never omit the connecting preposition 'a'."
+          },
+          {
+            id: "es_s_05",
+            unit: 3,
+            nodeIds: ["es_u3_n1", "es_u3_n4", "es_u3_n5", "es_u3_n7", "es_u3_n8", "es_u3_n9"],
+            target: "Ayer fuimos con amigos y me gustó mucho la cena.",
+            english: "Yesterday we went with friends and I liked the dinner very much.",
+            literal: "Yesterday we-went with friends and to-me pleased much the dinner.",
+            clozeWord: "fuimos",
+            clozeContext: "Ana: ¿Qué hicieron ayer? — Tú: Ayer ___ a un restaurante nuevo.",
+            npcPrompt: "¡Hola! ¿Qué hiciste ayer por la noche con tus amigos?",
+            words: [
+              { word: "Ayer", lemma: "ayer", meaning: "Yesterday", pos: "Adverb" },
+              { word: "fuimos", lemma: "ir", meaning: "we went", pos: "Verb (1st Pl. Preterite)" },
+              { word: "con", lemma: "con", meaning: "with", pos: "Preposition" },
+              { word: "amigos", lemma: "amigo", meaning: "friends", pos: "Noun (Masc. Pl.)" },
+              { word: "y", lemma: "y", meaning: "and", pos: "Conjunction" },
+              { word: "me", lemma: "me", meaning: "to me", pos: "Indirect Object Pronoun" },
+              { word: "gustó", lemma: "gustar", meaning: "it pleased (liked)", pos: "Verb (3rd Sing. Preterite)" },
+              { word: "mucho", lemma: "mucho", meaning: "a lot", pos: "Adverb" },
+              { word: "la", lemma: "la", meaning: "the", pos: "Article (Fem.)" },
+              { word: "cena.", lemma: "cena", meaning: "dinner", pos: "Noun (Fem.)" }
+            ],
+            distractors: ["vamos", "gusté", "mucha", "anoche"],
+            grammarRuleId: "es_g_preterite",
+            grammarExplanation: "Time markers like 'ayer' require the Preterite tense ('fuimos', 'gustó'). Remember 'gustar' agrees with the subject that pleases you ('la cena' → 3rd singular 'gustó', not 'gusté')."
+          },
+          {
+            id: "es_s_06",
+            unit: 4,
+            nodeIds: ["es_u4_n1", "es_u4_n2", "es_u4_n3", "es_u4_n4", "es_u4_n7"],
+            target: "Necesito ver a un médico urgente porque me duele la cabeza.",
+            english: "I need to see an urgent doctor because my head hurts.",
+            literal: "I-need to-see to a doctor urgent because to-me hurts the head.",
+            clozeWord: "duele",
+            clozeContext: "Farmacéutica: ¿Qué síntomas tiene? — Paciente: Me ___ mucho la cabeza.",
+            npcPrompt: "Buenas tardes, soy el doctor. ¿Cuál es el problema hoy?",
+            words: [
+              { word: "Necesito", lemma: "necesitar", meaning: "I need", pos: "Verb (1st Sing. Pres.)" },
+              { word: "ver", lemma: "ver", meaning: "to see", pos: "Verb (Infinitive)" },
+              { word: "a", lemma: "a (personal)", meaning: "personal 'a' marker", pos: "Preposition" },
+              { word: "un", lemma: "un", meaning: "a (masc.)", pos: "Article" },
+              { word: "médico", lemma: "médico", meaning: "doctor", pos: "Noun (Masc.)" },
+              { word: "urgente", lemma: "urgente", meaning: "urgent", pos: "Adjective" },
+              { word: "porque", lemma: "porque", meaning: "because", pos: "Conjunction" },
+              { word: "me", lemma: "me", meaning: "to me", pos: "Indirect Pronoun" },
+              { word: "duele", lemma: "doler", meaning: "it hurts (o→ue)", pos: "Verb (3rd Sing. Pres.)" },
+              { word: "la", lemma: "la", meaning: "the (used for body parts)", pos: "Article (Fem.)" },
+              { word: "cabeza.", lemma: "cabeza", meaning: "head", pos: "Noun (Fem.)" }
+            ],
+            distractors: ["mi", "duelo", "farmacia", "receta"],
+            grammarRuleId: "es_g_doler",
+            grammarExplanation: "Like 'gustar', 'doler' (o→ue stem change) conjugates to match the body part hurting ('la cabeza' → singular 'duele') and uses the definite article 'la' instead of possessive 'mi'."
+          }
+        ],
+        grammarReference: [
+          {
+            id: "es_g_con_sin",
+            title: "Zero-Article Rule after Con & Sin",
+            cefr: "A1.1",
+            summary: "When ordering or describing food modifications with 'con' (with) or 'sin' (without) before uncountable nouns, omit 'un/una'.",
+            examples: [
+              { target: "Quiero un café con leche sin azúcar.", english: "I want a coffee with milk without sugar." },
+              { target: "Agua mineral sin gas, por favor.", english: "Still mineral water (without gas), please." }
+            ]
+          },
+          {
+            id: "es_g_ser_estar",
+            title: "Estar for Locations vs. Hay for Existence",
+            cefr: "A1.2",
+            summary: "Use 'estar' (está / están) for the location of a specific, known place. Use invariable 'hay' to ask if an indefinite place exists nearby.",
+            examples: [
+              { target: "¿Dónde está la estación de metro?", english: "Where is the metro station?" },
+              { target: "¿Hay una farmacia cerca del hotel?", english: "Is there a pharmacy near the hotel?" }
+            ]
+          },
+          {
+            id: "es_g_preterite",
+            title: "Preterite Past & Gustar Agreement",
+            cefr: "A1.3",
+            summary: "Completed events at a specific past time ('ayer', 'anoche') use the Preterite. With 'gustar', the verb matches the thing liked.",
+            examples: [
+              { target: "Ayer fuimos al centro con amigos.", english: "Yesterday we went downtown with friends." },
+              { target: "Me gustó mucho la cena.", english: "I liked the dinner very much." }
+            ]
+          },
+          {
+            id: "es_g_doler",
+            title: "Medical Symptoms with Doler (o → ue)",
+            cefr: "A2.1",
+            summary: "Use indirect object pronoun (me/te/le) + duele (singular body part) or duelen (plural body parts) + definite article (el/la).",
+            examples: [
+              { target: "Me duele mucho la cabeza.", english: "My head hurts a lot." },
+              { target: "Necesito ver a un médico urgente.", english: "I need to see an urgent doctor." }
+            ]
+          }
+        ],
+        roleplayScenarios: [
+          {
+            id: "es_rp_cafe",
+            title: "Café Madrid",
+            npcName: "Mateo (Barista)",
+            npcAvatar: "☕",
+            cefr: "A1.1",
+            openingLine: "¡Hola! Bienvenido a Café Madrid. ¿Qué desea tomar hoy?",
+            openingEnglish: "Hello! Welcome to Café Madrid. What would you like to drink today?",
+            helperPhrases: ["Hola, buenos días", "Quiero un café con leche sin azúcar", "Una mesa para dos", "¿Me trae la cuenta, por favor?"],
+            missionGoals: [
+              { id: "m1", label: "Greet the barista politely", keywords: ["hola", "buenos", "buenas", "disculpe"] },
+              { id: "m2", label: "Order a drink or table with a modifier (con/sin/para)", keywords: ["quiero", "cafe", "café", "leche", "agua", "sin", "con", "mesa", "para"] },
+              { id: "m3", label: "Ask for the bill or price (la cuenta / cuánto)", keywords: ["cuenta", "cuanto", "cuánto", "pagar", "favor"] }
+            ],
+            intents: [
+              {
+                match: ["cuenta", "cuanto", "cuánto", "pagar"],
+                reply: "Claro, aquí tiene la cuenta. Son cuatro euros en total. ¡Muchas gracias!",
+                replyEnglish: "Of course, here is the bill. That is four euros in total. Thank you very much!",
+                tip: "Pro Tip: You can also say '¿Puedo pagar con tarjeta?' (Can I pay by card?)."
+              },
+              {
+                match: ["cafe", "café", "agua", "quiero", "leche", "mesa"],
+                reply: "¡Perfecto! Enseguida le preparo su pedido sin azúcar. ¿Desea algo más o le traigo la cuenta?",
+                replyEnglish: "Perfect! Right away I'll prepare your order without sugar. Would you like anything else or shall I bring the bill?",
+                tip: "Notice how 'le preparo' uses the formal indirect pronoun 'le' for Usted."
+              },
+              {
+                match: ["hola", "buenos", "buenas", "disculpe"],
+                reply: "¡Buenos días! Tenemos excelente café hoy. ¿Qué quiere pedir?",
+                replyEnglish: "Good morning! We have excellent coffee today. What do you want to order?",
+                tip: "Try ordering with 'Quiero un café con leche sin azúcar'."
+              }
+            ],
+            fallbackReply: "Entiendo. ¿Quiere pedir un café con leche, una mesa para dos, o prefiere la cuenta?",
+            fallbackEnglish: "I understand. Would you like to order a coffee with milk, a table for two, or do you prefer the bill?"
+          },
+          {
+            id: "es_rp_metro",
+            title: "Estación Central Metro",
+            npcName: "Lucía (Transit Agent)",
+            npcAvatar: "🚆",
+            cefr: "A1.2",
+            openingLine: "Buenas tardes. Soy agente del metro. ¿Adónde va hoy?",
+            openingEnglish: "Good afternoon. I am a metro agent. Where are you going today?",
+            helperPhrases: ["¿Dónde está la estación?", "Voy al hotel en el centro", "Quiero comprar un boleto", "¿Está a la derecha o a la izquierda?"],
+            missionGoals: [
+              { id: "m1", label: "Ask where a station or hotel is located (dónde está)", keywords: ["donde", "dónde", "esta", "está", "estacion", "estación", "hotel", "cerca"] },
+              { id: "m2", label: "State you are going to buy a ticket (voy / boleto)", keywords: ["voy", "boleto", "comprar", "billete", "maquina", "máquina"] },
+              { id: "m3", label: "Confirm direction (derecha / izquierda)", keywords: ["derecha", "izquierda", "cerca", "gracias"] }
+            ],
+            intents: [
+              {
+                match: ["derecha", "izquierda"],
+                reply: "Exacto, la máquina de boletos está a la derecha, cerca de la entrada. ¡Buen viaje!",
+                replyEnglish: "Exactly, the ticket machine is on the right, near the entrance. Have a good trip!",
+                tip: "Remember: 'a la derecha' (to the right) and 'a la izquierda' (to the left)."
+              },
+              {
+                match: ["boleto", "comprar", "voy", "billete"],
+                reply: "Muy bien. Puede comprar un boleto sencillo por dos euros. ¿Sabe si la máquina está a la derecha o a la izquierda?",
+                replyEnglish: "Very well. You can buy a single ticket for two euros. Do you know if the machine is on the right or the left?",
+                tip: "'Voy a comprar un boleto' is the cleanest way to express immediate intention."
+              },
+              {
+                match: ["donde", "dónde", "esta", "está", "hotel", "estacion", "estación"],
+                reply: "La línea dos va directo al hotel central. Primero necesita comprar un boleto.",
+                replyEnglish: "Line 2 goes straight to the central hotel. First you need to buy a ticket.",
+                tip: "Always use 'está' with 'dónde' for physical locations."
+              }
+            ],
+            fallbackReply: "Para viajar al hotel, dígame: ¿busca dónde está la estación o va a comprar un boleto a la derecha?",
+            fallbackEnglish: "To travel to the hotel, tell me: are you looking for where the station is, or going to buy a ticket on the right?"
+          },
+          {
+            id: "es_rp_pharmacy",
+            title: "Farmacia Cruz Verde",
+            npcName: "Dra. Elena (Pharmacist)",
+            npcAvatar: "🩺",
+            cefr: "A2.1",
+            openingLine: "Hola, bienvenido a la Farmacia. ¿Qué síntomas tiene o qué necesita?",
+            openingEnglish: "Hello, welcome to the Pharmacy. What symptoms do you have or what do you need?",
+            helperPhrases: ["Necesito ayuda urgente", "Me duele mucho la cabeza", "Necesito ver a un médico", "¿Tiene algo sin receta?"],
+            missionGoals: [
+              { id: "m1", label: "Express a medical need or help (necesito / ayuda / médico)", keywords: ["necesito", "ayuda", "medico", "médico", "urgente"] },
+              { id: "m2", label: "Describe what hurts using doler (me duele la cabeza)", keywords: ["duele", "cabeza", "mucho", "dolor"] },
+              { id: "m3", label: "Ask about a prescription or medicine (receta / farmacia)", keywords: ["receta", "medicina", "puedo", "sin"] }
+            ],
+            intents: [
+              {
+                match: ["receta", "sin", "puedo"],
+                reply: "Sí, le puedo dar este analgésico suave sin receta médica. Tómelo con agua.",
+                replyEnglish: "Yes, I can give you this mild painkiller without a medical prescription. Take it with water.",
+                tip: "'Sin receta' means over-the-counter (without prescription)."
+              },
+              {
+                match: ["duele", "cabeza", "dolor"],
+                reply: "Lo siento mucho. Si le duele la cabeza desde ayer, tenemos medicina. ¿Tiene usted una receta?",
+                replyEnglish: "I am very sorry. If your head hurts since yesterday, we have medicine. Do you have a prescription?",
+                tip: "'Me duele la cabeza' uses the 3rd person singular 'duele' because 'la cabeza' is the grammatical subject."
+              },
+              {
+                match: ["necesito", "medico", "médico", "ayuda", "urgente"],
+                reply: "Tranquilo, aquí le ayudamos. ¿Qué parte del cuerpo le duele exactamente?",
+                replyEnglish: "Stay calm, we will help you here. What part of the body hurts you exactly?",
+                tip: "Use 'Me duele + [el/la] + body part'."
+              }
+            ],
+            fallbackReply: "Por favor, dígame si le duele la cabeza, si necesita un médico urgente, o si busca algo sin receta.",
+            fallbackEnglish: "Please tell me if your head hurts, if you need an urgent doctor, or if you are looking for something without a prescription."
+          }
+        ]
+      },
+
+      fr: {
+        name: "French",
+        flag: "🇫🇷",
+        voiceCode: "fr-FR",
+        units: [
+          { id: 1, title: "Unit 1: Parisian Bistro", subtitle: "Polite conditional 'Je voudrais' & partitive articles", cefr: "A1.1" },
+          { id: 2, title: "Unit 2: Métro & Navigation", subtitle: "Asking directions with 'Où est' & 'Aller'", cefr: "A1.2" },
+          { id: 3, title: "Unit 3: Passé Composé & Social", subtitle: "Auxiliary avoir/être & past experiences", cefr: "A1.3" },
+          { id: 4, title: "Unit 4: Pharmacie & Urgences", subtitle: "Avoir mal à + body parts & obligations", cefr: "A2.1" }
+        ],
+        nodes: [
+          { id: "fr_u1_n1", unit: 1, type: "SYNTACTIC", cefr: "A1.1", term: "voudrais", root: "vouloir (to want)", translation: "would like", morphology: "1st Sing. Conditional", grammarTip: "In France, always use conditional 'Je voudrais' instead of blunt 'Je veux' when ordering." },
+          { id: "fr_u1_n2", unit: 1, type: "LEXICAL", cefr: "A1.1", term: "croissant", root: "le croissant", translation: "croissant", morphology: "Noun • Masculine Singular", grammarTip: "Final '-t' is silent in standard French pronunciation." },
+          { id: "fr_u1_n3", unit: 1, type: "LEXICAL", cefr: "A1.1", term: "café", root: "le café", translation: "coffee / espresso", morphology: "Noun • Masculine Singular", grammarTip: "Ordering 'un café' in Paris gets you a single shot of espresso." },
+          { id: "fr_u1_n4", unit: 1, type: "SYNTACTIC", cefr: "A1.1", term: "sans", root: "sans (preposition)", translation: "without", morphology: "Preposition", grammarTip: "Omit the article after 'sans': 'sans sucre' (without sugar)." },
+          { id: "fr_u1_n5", unit: 1, type: "PHRASAL", cefr: "A1.1", term: "l'addition", root: "la addition", translation: "the bill / check", morphology: "Noun • Feminine (Elided)", grammarTip: "'La' elides to 'l'' before a vowel: 'L'addition, s'il vous plaît'." },
+          { id: "fr_u2_n1", unit: 2, type: "LEXICAL", cefr: "A1.2", term: "où", root: "où (where)", translation: "where", morphology: "Interrogative Adverb", grammarTip: "The grave accent on 'ù' distinguishes 'où' (where) from 'ou' (or)." },
+          { id: "fr_u2_n2", unit: 2, type: "LEXICAL", cefr: "A1.2", term: "gare", root: "la gare", translation: "train station", morphology: "Noun • Feminine Singular", grammarTip: "Use 'la gare' for intercity trains and 'la station' for metro stops." },
+          { id: "fr_u2_n3", unit: 2, type: "SYNTACTIC", cefr: "A1.2", term: "vais", root: "aller (to go)", translation: "I go / am going", morphology: "1st Sing. Pres. Irregular", grammarTip: "Combine 'Je vais + infinitive' for near future ('Je vais prendre le train')." },
+          { id: "fr_u3_n1", unit: 3, type: "SYNTACTIC", cefr: "A1.3", term: "ai mangé", root: "manger (Passé Composé)", translation: "I ate / have eaten", morphology: "1st Sing. Passé Composé", grammarTip: "Formed with auxiliary 'ai' (avoir) + past participle 'mangé'." },
+          { id: "fr_u4_n1", unit: 4, type: "PHRASAL", cefr: "A2.1", term: "ai mal", root: "avoir mal à", translation: "I have pain / it hurts", morphology: "Idiomatic Verbal Phrase", grammarTip: "Use 'J'ai mal à la tête' (literally: I have ache at the head)." }
+        ],
+        sentences: [
+          {
+            id: "fr_s_01",
+            unit: 1,
+            nodeIds: ["fr_u1_n1", "fr_u1_n3", "fr_u1_n4", "fr_u1_n2"],
+            target: "Bonjour, je voudrais un café sans sucre et un croissant.",
+            english: "Hello, I would like a coffee without sugar and a croissant.",
+            literal: "Good-day, I would-like a coffee without sugar and a croissant.",
+            clozeWord: "voudrais",
+            clozeContext: "Serveur: Vous désirez ? — Client: Je ___ un café, s'il vous plaît.",
+            npcPrompt: "Bonjour ! Bienvenue au Bistro. Que désirez-vous ?",
+            words: [
+              { word: "Bonjour,", lemma: "bonjour", meaning: "Hello / Good day", pos: "Greeting" },
+              { word: "je", lemma: "je", meaning: "I", pos: "Pronoun" },
+              { word: "voudrais", lemma: "vouloir", meaning: "would like", pos: "Verb (1st Sing. Cond.)" },
+              { word: "un", lemma: "un", meaning: "a (masc.)", pos: "Article" },
+              { word: "café", lemma: "café", meaning: "coffee", pos: "Noun (Masc.)" },
+              { word: "sans", lemma: "sans", meaning: "without", pos: "Preposition" },
+              { word: "sucre", lemma: "sucre", meaning: "sugar", pos: "Noun (Masc.)" },
+              { word: "et", lemma: "et", meaning: "and", pos: "Conjunction" },
+              { word: "un", lemma: "un", meaning: "a (masc.)", pos: "Article" },
+              { word: "croissant.", lemma: "croissant", meaning: "croissant", pos: "Noun (Masc.)" }
+            ],
+            distractors: ["veux", "une", "avec", "la"],
+            grammarRuleId: "fr_g_voudrais",
+            grammarExplanation: "Polite French ordering requires the conditional 'je voudrais' (I would like) rather than 'je veux' (I want), and 'sans' omits the partitive article before 'sucre'."
+          },
+          {
+            id: "fr_s_02",
+            unit: 2,
+            nodeIds: ["fr_u2_n1", "fr_u2_n2", "fr_u2_n3"],
+            target: "Excusez-moi, où est la gare ? Je vais prendre le train.",
+            english: "Excuse me, where is the train station? I am going to take the train.",
+            literal: "Excuse-me, where is the station? I go to-take the train.",
+            clozeWord: "où",
+            clozeContext: "Voyageur: Pardon, ___ est la station de métro ?",
+            npcPrompt: "Bonjour ! Vous cherchez votre chemin dans Paris ?",
+            words: [
+              { word: "Excusez-moi,", lemma: "excuser", meaning: "Excuse me (formal)", pos: "Imperative" },
+              { word: "où", lemma: "où", meaning: "where (with grave accent)", pos: "Interrogative" },
+              { word: "est", lemma: "être", meaning: "is", pos: "Verb (3rd Sing.)" },
+              { word: "la", lemma: "la", meaning: "the (fem.)", pos: "Article" },
+              { word: "gare", lemma: "gare", meaning: "train station", pos: "Noun (Fem.)" },
+              { word: "?", lemma: "?", meaning: "question mark", pos: "Punctuation" },
+              { word: "Je", lemma: "je", meaning: "I", pos: "Pronoun" },
+              { word: "vais", lemma: "aller", meaning: "am going", pos: "Verb (1st Sing. Pres.)" },
+              { word: "prendre", lemma: "prendre", meaning: "to take", pos: "Verb (Infinitive)" },
+              { word: "le", lemma: "le", meaning: "the (masc.)", pos: "Article" },
+              { word: "train.", lemma: "train", meaning: "train", pos: "Noun (Masc.)" }
+            ],
+            distractors: ["ou", "le", "va", "suis"],
+            grammarRuleId: "fr_g_futur_proche",
+            grammarExplanation: "In French, 'où' (where) must have a grave accent to distinguish it from 'ou' (or). The near future uses 'aller (je vais) + infinitive' with no preposition in between."
+          }
+        ],
+        grammarReference: [
+          {
+            id: "fr_g_voudrais",
+            title: "Polite Conditional (Je voudrais) & Partitives",
+            cefr: "A1.1",
+            summary: "Always soften requests with 'Je voudrais' (conditional of vouloir). After 'sans', drop the partitive article (du/de la).",
+            examples: [
+              { target: "Je voudrais un café sans sucre.", english: "I would like a coffee without sugar." },
+              { target: "L'addition, s'il vous plaît.", english: "The check, please." }
+            ]
+          },
+          {
+            id: "fr_g_futur_proche",
+            title: "Futur Proche (Aller + Infinitive)",
+            cefr: "A1.2",
+            summary: "Unlike Spanish ('ir a + inf'), French connects conjugated 'aller' directly to the bare infinitive with no preposition.",
+            examples: [
+              { target: "Je vais prendre le train à la gare.", english: "I am going to take the train at the station." }
+            ]
+          }
+        ],
+        roleplayScenarios: [
+          {
+            id: "fr_rp_bistro",
+            title: "Bistro Saint-Germain",
+            npcName: "Camille (Serveuse)",
+            npcAvatar: "🥐",
+            cefr: "A1.1",
+            openingLine: "Bonjour ! Bienvenue au Bistro Saint-Germain. Que désirez-vous commander ?",
+            openingEnglish: "Hello! Welcome to Bistro Saint-Germain. What would you like to order?",
+            helperPhrases: ["Bonjour, je voudrais un café", "Et un croissant sans sucre", "L'addition, s'il vous plaît"],
+            missionGoals: [
+              { id: "m1", label: "Greet with Bonjour (essential Parisian etiquette)", keywords: ["bonjour", "salut", "bonsoir"] },
+              { id: "m2", label: "Order politely using 'je voudrais'", keywords: ["voudrais", "cafe", "café", "croissant"] },
+              { id: "m3", label: "Ask for the check (l'addition)", keywords: ["addition", "payer", "plait", "plaît"] }
+            ],
+            intents: [
+              {
+                match: ["addition", "payer"],
+                reply: "Tout de suite ! Voici l'addition. Cela fait cinq euros, merci beaucoup !",
+                replyEnglish: "Right away! Here is the check. That makes five euros, thank you very much!",
+                tip: "Saying 's'il vous plaît' is the formal polite standard."
+              },
+              {
+                match: ["voudrais", "cafe", "café", "croissant"],
+                reply: "Très bien, un café et un croissant chaud ! Voulez-vous l'addition maintenant ?",
+                replyEnglish: "Very good, a coffee and a warm croissant! Would you like the bill now?",
+                tip: "Great use of conditional 'je voudrais'!"
+              },
+              {
+                match: ["bonjour", "bonsoir"],
+                reply: "Bonjour ! Que puis-je vous servir aujourd'hui ?",
+                replyEnglish: "Hello! What can I serve you today?",
+                tip: "Now order with 'Je voudrais un café'."
+              }
+            ],
+            fallbackReply: "Dites-moi : « Bonjour, je voudrais un café et un croissant » ou demandez « l'addition ».",
+            fallbackEnglish: "Tell me: 'Bonjour, je voudrais un café et un croissant' or ask for 'l'addition'."
+          }
+        ]
+      },
+
+      ja: {
+        name: "Japanese",
+        flag: "🇯🇵",
+        voiceCode: "ja-JP",
+        units: [
+          { id: 1, title: "Unit 1: Tokyo Kissaten (Café)", subtitle: "Object particle を (wo) & polite request ください", cefr: "A1.1" },
+          { id: 2, title: "Unit 2: Shinkansen & Stations", subtitle: "Topic marker は (wa) & location どこですか", cefr: "A1.2" }
+        ],
+        nodes: [
+          { id: "ja_u1_n1", unit: 1, type: "PHRASAL", cefr: "A1.1", term: "すみません", root: "sumimasen", translation: "excuse me / sorry", morphology: "Polite Expression", grammarTip: "Used to call a waiter in a restaurant or ask a stranger a question." },
+          { id: "ja_u1_n2", unit: 1, type: "LEXICAL", cefr: "A1.1", term: "コーヒー", root: "kōhī", translation: "coffee", morphology: "Noun (Katakana loanword)", grammarTip: "Written in Katakana because it is borrowed from foreign 'coffee'." },
+          { id: "ja_u1_n3", unit: 1, type: "SYNTACTIC", cefr: "A1.1", term: "を", root: "wo / o (particle)", translation: "direct object marker", morphology: "Case Particle", grammarTip: "Placed immediately after the noun being ordered or acted upon." },
+          { id: "ja_u1_n4", unit: 1, type: "SYNTACTIC", cefr: "A1.1", term: "ください", root: "kudasai (kudasaru)", translation: "please give me", morphology: "Polite Imperative", grammarTip: "Pattern: [Noun] + を + ください ('Kōhī wo kudasai')." },
+          { id: "ja_u2_n1", unit: 2, type: "LEXICAL", cefr: "A1.2", term: "駅", root: "eki (えき)", translation: "train station", morphology: "Noun", grammarTip: "Pronounced 'eki'. Combined with は (wa) to make it the sentence topic." },
+          { id: "ja_u2_n2", unit: 2, type: "SYNTACTIC", cefr: "A1.2", term: "は", root: "wa (written ha)", translation: "as for (topic marker)", morphology: "Topic Particle", grammarTip: "Written with hiragana は ('ha') but pronounced 'wa' when marking the topic." },
+          { id: "ja_u2_n3", unit: 2, type: "LEXICAL", cefr: "A1.2", term: "どこ", root: "doko", translation: "where", morphology: "Interrogative Pronoun", grammarTip: "Combine with ですか (desu ka) to ask 'where is it?'." }
+        ],
+        sentences: [
+          {
+            id: "ja_s_01",
+            unit: 1,
+            nodeIds: ["ja_u1_n1", "ja_u1_n2", "ja_u1_n3", "ja_u1_n4"],
+            target: "すみません コーヒー を ください",
+            english: "Excuse me, please give me a coffee.",
+            literal: "Excuse-me, coffee [object-marker] please-give.",
+            clozeWord: "を",
+            clozeContext: "店員: ご注文は？ — 客: コーヒー ___ ください。",
+            npcPrompt: "いらっしゃいませ！ご注文は何にしますか？",
+            words: [
+              { word: "すみません", lemma: "sumimasen", meaning: "Excuse me", pos: "Polite Phrase" },
+              { word: "コーヒー", lemma: "kōhī", meaning: "coffee", pos: "Noun (Katakana)" },
+              { word: "を", lemma: "wo (o)", meaning: "direct object particle", pos: "Particle" },
+              { word: "ください", lemma: "kudasai", meaning: "please give me", pos: "Polite Request" }
+            ],
+            distractors: ["は", "どこ", "駅", "です"],
+            grammarRuleId: "ja_g_wo_kudasai",
+            grammarExplanation: "In Japanese (SOV word order), the particle を (wo/o) attaches right after the item you want ('コーヒー を'), followed by the verb phrase ください (kudasai - please give me)."
+          },
+          {
+            id: "ja_s_02",
+            unit: 2,
+            nodeIds: ["ja_u1_n1", "ja_u2_n1", "ja_u2_n2", "ja_u2_n3"],
+            target: "すみません 駅 は どこ ですか",
+            english: "Excuse me, where is the train station?",
+            literal: "Excuse-me, station [topic] where is-question?",
+            clozeWord: "どこ",
+            clozeContext: "旅行者: すみません、駅 は ___ ですか。",
+            npcPrompt: "こんにちは！何かお探しですか？",
+            words: [
+              { word: "すみません", lemma: "sumimasen", meaning: "Excuse me", pos: "Polite Phrase" },
+              { word: "駅", lemma: "eki", meaning: "train station", pos: "Noun" },
+              { word: "は", lemma: "wa", meaning: "topic marker particle", pos: "Particle" },
+              { word: "どこ", lemma: "doko", meaning: "where", pos: "Interrogative" },
+              { word: "ですか", lemma: "desu ka", meaning: "is it? (polite question)", pos: "Copula + Question" }
+            ],
+            distractors: ["を", "ください", "コーヒー"],
+            grammarRuleId: "ja_g_wa_doko",
+            grammarExplanation: "Use [Place] + は (wa) + どこ (doko) + ですか (desu ka) to ask where any landmark is located."
+          }
+        ],
+        grammarReference: [
+          {
+            id: "ja_g_wo_kudasai",
+            title: "Ordering with [Noun] + を + ください",
+            cefr: "A1.1",
+            summary: "Mark the item you are requesting with the direct object particle を (pronounced 'o'), then add ください (kudasai).",
+            examples: [
+              { target: "すみません コーヒー を ください", english: "Excuse me, coffee please." }
+            ]
+          },
+          {
+            id: "ja_g_wa_doko",
+            title: "Asking Locations with は どこ ですか",
+            cefr: "A1.2",
+            summary: "Mark the destination as the topic using は (wa), then follow with どこですか (doko desu ka - where is it?).",
+            examples: [
+              { target: "すみません 駅 は どこ ですか", english: "Excuse me, where is the station?" }
+            ]
+          }
+        ],
+        roleplayScenarios: [
+          {
+            id: "ja_rp_cafe",
+            title: "Shibuya Kissaten",
+            npcName: "Kenji (Master)",
+            npcAvatar: "🍵",
+            cefr: "A1.1",
+            openingLine: "いらっしゃいませ！ご注文は何にしますか？ (Irasshaimase! What would you like to order?)",
+            openingEnglish: "Welcome! What will your order be?",
+            helperPhrases: ["すみません コーヒー を ください", "駅 は どこ ですか"],
+            missionGoals: [
+              { id: "m1", label: "Get attention politely (すみません / sumimasen)", keywords: ["すみません", "sumimasen"] },
+              { id: "m2", label: "Order coffee with を ください (コーヒー を ください)", keywords: ["コーヒー", "ください", "kohi", "kudasai"] },
+              { id: "m3", label: "Ask where the station is (駅 は どこ ですか)", keywords: ["駅", "どこ", "eki", "doko"] }
+            ],
+            intents: [
+              {
+                match: ["駅", "どこ", "eki", "doko"],
+                reply: "渋谷駅 は すぐ そこ です！ (Shibuya station is right over there!)",
+                replyEnglish: "Shibuya station is right over there!",
+                tip: "Great use of 駅 は どこ ですか (Eki wa doko desu ka)."
+              },
+              {
+                match: ["コーヒー", "ください", "kohi", "kudasai"],
+                reply: "はい、ホットコーヒーですね！かしこまりました。",
+                replyEnglish: "Yes, a hot coffee! Certainly.",
+                tip: "Noun + を + ください works for any item on a menu."
+              }
+            ],
+            fallbackReply: "「すみません コーヒー を ください」または「駅 は どこ ですか」と言ってみてください。",
+            fallbackEnglish: "Try saying 'すみません コーヒー を ください' or '駅 は どこ ですか'."
+          }
+        ]
+      }
+    };
+
+    /**
+     * 3. THE PEDAGOGICAL BRAIN: FSRS-LITE + LEVENSHTEIN DIFF CLASSIFIER
+     */
+    const PedagogicalBrain = {
+      // FSRS Retrievability Formula: R(t, S) = (1 + t / (9 * S))^-1
+      // t = elapsed days since last review, S = stability in days
+      computeRetrievability(nodeState, nowMs = Date.now()) {
+        if (!nodeState || !nodeState.lastReviewed) return 0;
+        const elapsedDays = Math.max(0, (nowMs - nodeState.lastReviewed) / (1000 * 60 * 60 * 24));
+        const S = Math.max(0.1, nodeState.stability || 1.0);
+        const R = Math.pow(1 + elapsedDays / (9 * S), -1);
+        return Math.min(1, Math.max(0, R));
+      },
+
+      // Update FSRS node with Response-Time Telemetry
+      updateFSRSNode(nodeState, isCorrect, responseTimeMs) {
+        const now = Date.now();
+        const prevS = nodeState.stability || 1.2;
+        const prevD = nodeState.difficulty || 5.0;
+
+        if (isCorrect) {
+          // Response-Time Multiplier Rule: <3000ms => 2.2x, >12000ms => 1.2x, in-between => 1.65x
+          let multiplier = 1.65;
+          if (responseTimeMs < 3000) {
+            multiplier = 2.2;
+          } else if (responseTimeMs > 12000) {
+            multiplier = 1.2;
+          }
+          const newS = Math.min(365, +(prevS * multiplier).toFixed(2));
+          const newD = Math.max(1, +(prevD - 0.25).toFixed(2));
+          const reps = (nodeState.reps || 0) + 1;
+
+          // Mastery Level (0-3) based on reps and stability
+          let mastery = nodeState.mastery || 0;
+          if (reps >= 1 && mastery < 1) mastery = 1;
+          if (reps >= 2 && newS >= 2.4 && mastery < 2) mastery = 2;
+          if (reps >= 3 && newS >= 4.5) mastery = 3;
+
+          return {
+            ...nodeState,
+            stability: newS,
+            difficulty: newD,
+            lastReviewed: now,
+            nextReview: now + newS * 24 * 60 * 60 * 1000,
+            reps,
+            mastery
+          };
+        } else {
+          // Lapse reduces stability without locking user out
+          const newS = Math.max(0.4, +(prevS * 0.55).toFixed(2));
+          const newD = Math.min(10, +(prevD + 0.6).toFixed(2));
+          return {
+            ...nodeState,
+            stability: newS,
+            difficulty: newD,
+            lastReviewed: now,
+            nextReview: now + 0.25 * 24 * 60 * 60 * 1000,
+            lapses: (nodeState.lapses || 0) + 1
+          };
+        }
+      },
+
+      stripPunctuation(str) {
+        return (str || "")
+          .replace(/[¿?¡!.,;:"'«»()]/g, "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .toLowerCase();
+      },
+
+      stripAccents(str) {
+        return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      },
+
+      levenshtein(a, b) {
+        const m = a.length, n = b.length;
+        const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+        for (let i = 0; i <= m; i++) dp[i][0] = i;
+        for (let j = 0; j <= n; j++) dp[0][j] = j;
+        for (let i = 1; i <= m; i++) {
+          for (let j = 1; j <= n; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            dp[i][j] = Math.min(
+              dp[i - 1][j] + 1,
+              dp[i][j - 1] + 1,
+              dp[i - 1][j - 1] + cost
+            );
+          }
+        }
+        return dp[m][n];
+      },
+
+      // Critical grammar tokens where edit distance 1 is a real grammar error, not a typo
+      criticalGrammarPairs: [
+        ["un", "una"], ["el", "la"], ["del", "de"], ["al", "a"],
+        ["por", "para"], ["con", "sin"], ["es", "esta"], ["esta", "estan"],
+        ["quiero", "quieres"], ["voy", "vas"], ["gusto", "guste"], ["duele", "duelo"],
+        ["le", "la"], ["lo", "la"], ["を", "は"]
+      ],
+
+      isCriticalGrammarConflict(userWord, expectedWord) {
+        const u = this.stripAccents(userWord);
+        const e = this.stripAccents(expectedWord);
+        for (const [a, b] of this.criticalGrammarPairs) {
+          if ((u === a && e === b) || (u === b && e === a)) return true;
+        }
+        // Check verb conjugation suffix shifts (e.g., -o vs -e or -a vs -o)
+        if (u.length >= 4 && e.length >= 4 && u.slice(0, -1) === e.slice(0, -1) && u.slice(-1) !== e.slice(-1)) {
+          return true;
+        }
+        return false;
+      },
+
+      /**
+       * Classify User Answer vs Expected Target
+       * Returns: { passed: boolean, warningType: 'NONE'|'ACCENT'|'TYPO'|'GRAMMAR_ERROR', message: string, wordDiffs: Array }
+       */
+      evaluateSubmission(userRaw, expectedRaw) {
+        const cleanUser = this.stripPunctuation(userRaw);
+        const cleanExpected = this.stripPunctuation(expectedRaw);
+
+        if (!cleanUser) {
+          return {
+            passed: false,
+            warningType: "GRAMMAR_ERROR",
+            message: "No response entered.",
+            wordDiffs: []
+          };
+        }
+
+        const userWords = cleanUser.split(" ");
+        const expWords = cleanExpected.split(" ");
+
+        if (cleanUser === cleanExpected) {
+          return {
+            passed: true,
+            warningType: "NONE",
+            message: "Perfect match!",
+            wordDiffs: expWords.map(w => ({ user: w, expected: w, status: "exact" }))
+          };
+        }
+
+        // Check if only accent marks differ
+        if (this.stripAccents(cleanUser) === this.stripAccents(cleanExpected)) {
+          const accentedDiffs = [];
+          const diffs = expWords.map((ew, i) => {
+            const uw = userWords[i] || "";
+            if (uw !== ew) accentedDiffs.push(ew);
+            return { user: uw, expected: ew, status: uw === ew ? "exact" : "accent" };
+          });
+          return {
+            passed: true,
+            warningType: "ACCENT",
+            message: `Watch the accent mark: ${accentedDiffs.join(", ")}`,
+            wordDiffs: diffs
+          };
+        }
+
+        // Word-by-word Levenshtein inspection when word counts align
+        if (userWords.length === expWords.length) {
+          let typoCount = 0;
+          let accentCount = 0;
+          let grammarFail = false;
+          const typoWords = [];
+          const wordDiffs = [];
+
+          for (let i = 0; i < expWords.length; i++) {
+            const uw = userWords[i];
+            const ew = expWords[i];
+            if (uw === ew) {
+              wordDiffs.push({ user: uw, expected: ew, status: "exact" });
+            } else if (this.stripAccents(uw) === this.stripAccents(ew)) {
+              accentCount++;
+              typoWords.push(ew);
+              wordDiffs.push({ user: uw, expected: ew, status: "accent" });
+            } else {
+              const dist = this.levenshtein(this.stripAccents(uw), this.stripAccents(ew));
+              if (dist === 1 && ew.length >= 4 && !this.isCriticalGrammarConflict(uw, ew)) {
+                typoCount++;
+                typoWords.push(`"${uw}" → "${ew}"`);
+                wordDiffs.push({ user: uw, expected: ew, status: "typo" });
+              } else {
+                grammarFail = true;
+                wordDiffs.push({ user: uw, expected: ew, status: "wrong" });
+              }
+            }
+          }
+
+          if (!grammarFail && typoCount <= 1) {
+            return {
+              passed: true,
+              warningType: typoCount > 0 ? "TYPO" : "ACCENT",
+              message: typoCount > 0
+                ? `Typo noticed (${typoWords.join(", ")}) — Marked Correct!`
+                : `Watch the accent mark (${typoWords.join(", ")})`,
+              wordDiffs
+            };
+          }
+
+          return {
+            passed: false,
+            warningType: "GRAMMAR_ERROR",
+            message: "Morphological or syntactic mismatch detected.",
+            wordDiffs
+          };
+        }
+
+        // Different word counts -> Build alignment diff
+        const maxLen = Math.max(userWords.length, expWords.length);
+        const wordDiffs = [];
+        for (let i = 0; i < maxLen; i++) {
+          const uw = userWords[i] || "___";
+          const ew = expWords[i] || "";
+          wordDiffs.push({
+            user: uw,
+            expected: ew,
+            status: uw === ew ? "exact" : "wrong"
+          });
+        }
+
+        return {
+          passed: false,
+          warningType: "GRAMMAR_ERROR",
+          message: "Word order or missing element detected.",
+          wordDiffs
+        };
+      }
+    };
+
+    /**
+     * 4. BROWSER VOICE PIPELINE (Web Speech TTS & STT Wrapper)
+     */
+    const VoicePipeline = {
+      turtleMode: false,
+      recognition: null,
+      isListening: false,
+
+      speak(text, langCode, forceSlow = false) {
+        if (!("speechSynthesis" in window)) {
+          App.showToast("Web Speech TTS not available in this browser.", "amber");
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = langCode || CURRICULUM_DB[App.state.currentLang].voiceCode;
+          utter.rate = (forceSlow || this.turtleMode) ? 0.75 : 1.0;
+
+          const voices = window.speechSynthesis.getVoices();
+          const matchingVoice = voices.find(v => v.lang.toLowerCase().startsWith(utter.lang.slice(0, 2).toLowerCase()));
+          if (matchingVoice) utter.voice = matchingVoice;
+
+          window.speechSynthesis.speak(utter);
+        } catch (err) {
+          console.warn("TTS playback error:", err);
+        }
+      },
+
+      startListening(langCode, onResult, onError) {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          if (onError) onError("SpeechRecognition API is not supported in this browser. Use the keyboard input fallback below.");
+          return;
+        }
+        try {
+          if (this.recognition && this.isListening) {
+            this.recognition.stop();
+            this.isListening = false;
+            return;
+          }
+          this.recognition = new SpeechRec();
+          this.recognition.lang = langCode || CURRICULUM_DB[App.state.currentLang].voiceCode;
+          this.recognition.interimResults = false;
+          this.recognition.maxAlternatives = 1;
+
+          this.recognition.onstart = () => {
+            this.isListening = true;
+          };
+          this.recognition.onresult = (event) => {
+            this.isListening = false;
+            const transcript = event.results[0][0].transcript;
+            if (onResult) onResult(transcript);
+          };
+          this.recognition.onerror = (event) => {
+            this.isListening = false;
+            if (onError) onError(`Microphone unavailable (${event.error}). Type your answer directly below.`);
+          };
+          this.recognition.onend = () => {
+            this.isListening = false;
+          };
+          this.recognition.start();
+        } catch (e) {
+          this.isListening = false;
+          if (onError) onError("Microphone permission blocked. Use keyboard input fallback.");
+        }
+      }
+    };
+
+    /**
+     * 5. MAIN APPLICATION CONTROLLER & STATE MANAGEMENT
+     */
+    const STORAGE_KEY = "polyglot_pro_state_v1";
+
+    const App = {
+      state: null,
+      activeView: "dashboard",
+      vaultFilter: "ALL",
+      activeLesson: null,
+      activeRoleplay: null,
+
+      init() {
+        this.loadState();
+        this.applyTheme();
+        this.bindGlobalKeyboardShortcuts();
+        this.updateTelemetryBar();
+        this.switchView("dashboard");
+        this.initRoleplayDefault();
+      },
+
+      getDefaultState() {
+        const now = Date.now();
+        const fsrs = {};
+
+        // Seed realistic initial FSRS progress across languages so the user immediately sees active words, fading reviews, and varied mastery tiers
+        Object.keys(CURRICULUM_DB).forEach(lang => {
+          fsrs[lang] = {};
+          CURRICULUM_DB[lang].nodes.forEach((node, idx) => {
+            if (idx < 5) {
+              // Recently learned, high stability (Tier 2-3)
+              fsrs[lang][node.id] = {
+                stability: 3.6,
+                difficulty: 4.5,
+                lastReviewed: now - 0.5 * 86400000,
+                nextReview: now + 3.1 * 86400000,
+                reps: 3,
+                lapses: 0,
+                mastery: idx < 2 ? 3 : 2,
+                pinned: idx === 0
+              };
+            } else if (idx < 11) {
+              // Fading memory items (R < 0.85) so the Fading Queue badge is live immediately
+              fsrs[lang][node.id] = {
+                stability: 1.1,
+                difficulty: 5.5,
+                lastReviewed: now - 3.2 * 86400000,
+                nextReview: now - 1.0 * 86400000,
+                reps: 1,
+                lapses: 0,
+                mastery: 1,
+                pinned: idx === 5
+              };
+            } else {
+              // Unseen / New nodes (Tier 0)
+              fsrs[lang][node.id] = {
+                stability: 0,
+                difficulty: 5.0,
+                lastReviewed: 0,
+                nextReview: 0,
+                reps: 0,
+                lapses: 0,
+                mastery: 0,
+                pinned: false
+              };
+            }
+          });
+        });
+
+        return {
+          version: 1,
+          currentLang: "es",
+          theme: "dark",
+          commuterMode: false,
+          weeklyStreakTarget: 5,
+          weeklyDaysCompleted: [true, true, false, true, true, false, false], // Mon, Tue, Thu, Fri (4/5)
+          cefrBonus: 0,
+          settings: {
+            sfx: true,
+            autoTts: true,
+            apiKey: ""
+          },
+          fsrs
+        };
+      },
+
+      loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const def = this.getDefaultState();
+            this.state = { ...def, ...parsed, fsrs: { ...def.fsrs, ...(parsed.fsrs || {}) } };
+          } else {
+            this.state = this.getDefaultState();
+            this.saveState();
+          }
+        } catch (e) {
+          this.state = this.getDefaultState();
+        }
+        document.getElementById("lang-select").value = this.state.currentLang;
+      },
+
+      saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+        } catch (e) {}
+      },
+
+      showToast(message, color = "indigo") {
+        const container = document.getElementById("toast-container");
+        const toast = document.createElement("div");
+        const colorMap = {
+          indigo: "bg-indigo-600 text-white border-indigo-400",
+          amber: "bg-amber-400 text-slate-950 border-amber-600",
+          emerald: "bg-emerald-500 text-slate-950 border-emerald-700",
+          rose: "bg-rose-600 text-white border-rose-400"
+        };
+        toast.className = `px-4 py-3 rounded-2xl shadow-xl border font-extrabold text-xs sm:text-sm pointer-events-auto transition-all duration-300 ${colorMap[color] || colorMap.indigo}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = "0";
+          setTimeout(() => toast.remove(), 300);
+        }, 3600);
+      },
+
+      toggleTheme() {
+        this.state.theme = this.state.theme === "dark" ? "light" : "dark";
+        this.applyTheme();
+        this.saveState();
+      },
+
+      applyTheme() {
+        const htmlEl = document.documentElement;
+        const iconEl = document.getElementById("theme-icon");
+        if (this.state.theme === "dark") {
+          htmlEl.classList.add("dark");
+          if (iconEl) iconEl.textContent = "🌙";
+        } else {
+          htmlEl.classList.remove("dark");
+          if (iconEl) iconEl.textContent = "☀️";
+        }
+      },
+
+      toggleCommuterMode() {
+        this.state.commuterMode = !this.state.commuterMode;
+        SoundFX.playTap();
+        this.saveState();
+        this.updateTelemetryBar();
+        this.showToast(
+          this.state.commuterMode
+            ? "🎧 Commuter Audio Mode ON: Lessons prioritize listening & voice production."
+            : "🎧 Commuter Audio Mode OFF",
+          "indigo"
+        );
+      },
+
+      toggleTurtleSpeed() {
+        VoicePipeline.turtleMode = !VoicePipeline.turtleMode;
+        SoundFX.playTap();
+        const label = VoicePipeline.turtleMode ? "🐢 0.75x Slow" : "🐢 1.0x";
+        const lessonBtn = document.getElementById("lesson-turtle-btn");
+        const rpBtn = document.getElementById("rp-turtle-btn");
+        if (lessonBtn) lessonBtn.textContent = label;
+        if (rpBtn) rpBtn.textContent = VoicePipeline.turtleMode ? "🐢 0.75x Slow Turtle" : "🐢 1.0x Normal Speed";
+        this.showToast(VoicePipeline.turtleMode ? "🐢 0.75x Slow Phonetic Playback Active" : "1.0x Normal Playback Speed", "amber");
+      },
+
+      changeLanguage(langCode) {
+        if (!CURRICULUM_DB[langCode]) return;
+        this.state.currentLang = langCode;
+        SoundFX.playTap();
+        this.saveState();
+        this.hideXRay();
+        this.updateTelemetryBar();
+        this.renderCurrentView();
+        this.initRoleplayDefault();
+      },
+
+      switchView(viewName) {
+        this.activeView = viewName;
+        SoundFX.playTap();
+        this.hideXRay();
+
+        document.querySelectorAll(".view-section").forEach(sec => sec.classList.add("hidden"));
+        const target = document.getElementById(`view-${viewName}`);
+        if (target) target.classList.remove("hidden");
+
+        document.querySelectorAll(".nav-btn").forEach(btn => {
+          if (btn.dataset.nav === viewName) {
+            btn.className = "nav-btn flex flex-col md:flex-row items-center gap-1 md:gap-3.5 px-3 md:px-4 py-2 md:py-3 rounded-xl font-black text-xs md:text-sm bg-indigo-600 text-white shadow-md transition-all";
+          } else {
+            btn.className = "nav-btn flex flex-col md:flex-row items-center gap-1 md:gap-3.5 px-3 md:px-4 py-2 md:py-3 rounded-xl font-bold text-xs md:text-sm text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 transition-all";
+          }
+        });
+
+        this.renderCurrentView();
+      },
+
+      renderCurrentView() {
+        this.updateTelemetryBar();
+        if (this.activeView === "dashboard") this.renderDashboard();
+        if (this.activeView === "city") this.renderCityView();
+        if (this.activeView === "vault") this.renderVault();
+        if (this.activeView === "grammar") this.renderGrammarAndSettings();
+      },
+
+      /**
+       * TELEMETRY BAR & FSRS STATS
+       */
+      getLanguageMetrics(lang = this.state.currentLang) {
+        const db = CURRICULUM_DB[lang];
+        const langFsrs = this.state.fsrs[lang] || {};
+        let activeCount = 0;
+        let fadingNodes = [];
+        let totalRetrievability = 0;
+        let totalMasteryPoints = 0;
+
+        db.nodes.forEach(node => {
+          const st = langFsrs[node.id];
+          if (st && st.reps > 0) {
+            activeCount++;
+            const R = PedagogicalBrain.computeRetrievability(st);
+            totalRetrievability += R;
+            totalMasteryPoints += (st.mastery || 1);
+            if (R < 0.85) {
+              fadingNodes.push({ node, state: st, R });
+            }
+          }
+        });
+
+        const avgRetention = activeCount > 0 ? Math.round((totalRetrievability / activeCount) * 100) : 100;
+        const maxPoints = db.nodes.length * 3;
+        const rawProgress = maxPoints > 0 ? totalMasteryPoints / maxPoints : 0;
+        const cefrLevelNum = +(1.1 + rawProgress * 0.9 + (this.state.cefrBonus || 0)).toFixed(2);
+        const cefrLabel = cefrLevelNum >= 2.0 ? `CEFR A2.${Math.round((cefrLevelNum - 2) * 10)}` : `CEFR A1.${Math.min(9, Math.round((cefrLevelNum - 1) * 10))}`;
+        const pctToA2 = Math.min(100, Math.round(rawProgress * 100));
+
+        return {
+          activeCount,
+          fadingNodes,
+          avgRetention,
+          cefrLabel,
+          pctToA2
+        };
+      },
+
+      updateTelemetryBar() {
+        const m = this.getLanguageMetrics();
+        document.getElementById("telemetry-cefr").textContent = `${m.cefrLabel} • ${m.pctToA2}%`;
+        document.getElementById("telemetry-cefr-bar").style.width = `${Math.max(12, m.pctToA2)}%`;
+        document.getElementById("telemetry-vocab-count").textContent = `${m.activeCount} Active Words`;
+
+        const fadingCount = m.fadingNodes.length;
+        document.getElementById("telemetry-fading-text").textContent = fadingCount > 0
+          ? `${fadingCount} Words Fading — Review Now`
+          : `0 Words Fading`;
+        document.getElementById("nav-fading-badge").textContent = fadingCount;
+        document.getElementById("sidebar-retention-pct").textContent = `${m.avgRetention}%`;
+        document.getElementById("sidebar-retention-bar").style.width = `${m.avgRetention}%`;
+        document.getElementById("sidebar-review-cta").textContent = fadingCount > 0
+          ? `Review ${fadingCount} Fading Now`
+          : `All Memories Fresh`;
+
+        // Flex-Streak Pill
+        const completedDays = this.state.weeklyDaysCompleted.filter(Boolean).length;
+        const target = this.state.weeklyStreakTarget || 5;
+        document.getElementById("telemetry-streak-label").textContent = `${completedDays} / ${target} Weekly Goal 🔥`;
+        const daysContainer = document.getElementById("telemetry-streak-days");
+        const dayLetters = ["M", "T", "W", "T", "F", "S", "S"];
+        daysContainer.innerHTML = dayLetters.map((letter, idx) => {
+          const done = this.state.weeklyDaysCompleted[idx];
+          return `<span onclick="App.toggleStreakDay(${idx})" class="w-5 h-5 rounded-md text-[10px] font-black flex items-center justify-center cursor-pointer transition ${
+            done ? "bg-rose-500 text-white" : "bg-slate-200 dark:bg-slate-800 text-slate-400"
+          }" title="Toggle Day">${letter}</span>`;
+        }).join("");
+
+        // Commuter Button
+        const commBtn = document.getElementById("commuter-toggle-btn");
+        const commLabel = document.getElementById("commuter-label");
+        if (this.state.commuterMode) {
+          commBtn.className = "px-3 py-1.5 rounded-xl border text-xs font-extrabold transition flex items-center gap-1.5 bg-indigo-600 border-indigo-400 text-white shadow-md";
+          commLabel.textContent = "Commuter: ON";
+        } else {
+          commBtn.className = "px-3 py-1.5 rounded-xl border text-xs font-extrabold transition flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300";
+          commLabel.textContent = "Commuter: OFF";
+        }
+      },
+
+      toggleStreakDay(dayIdx) {
+        this.state.weeklyDaysCompleted[dayIdx] = !this.state.weeklyDaysCompleted[dayIdx];
+        SoundFX.playTap();
+        this.saveState();
+        this.updateTelemetryBar();
+      },
+
+      /**
+       * INTERACTIVE MORPHOLOGICAL X-RAY POPOVER
+       */
+      renderInteractiveSentence(sentenceObj) {
+        if (!sentenceObj || !sentenceObj.words) return "";
+        return sentenceObj.words.map((w, idx) => {
+          const encoded = encodeURIComponent(JSON.stringify(w));
+          return `<span class="xray-word font-bold" onclick="App.showXRay(event, '${encoded}')">${w.word}</span>`;
+        }).join(" ");
+      },
+
+      renderInteractiveRawText(rawText) {
+        const lang = this.state.currentLang;
+        const db = CURRICULUM_DB[lang];
+        const tokens = (rawText || "").split(" ");
+        return tokens.map(token => {
+          const clean = PedagogicalBrain.stripPunctuation(token);
+          const matchedNode = db.nodes.find(n => PedagogicalBrain.stripPunctuation(n.term) === clean);
+          let wordData = {
+            word: token,
+            lemma: matchedNode ? matchedNode.root : clean,
+            meaning: matchedNode ? matchedNode.translation : "Contextual term (Click speaker for TTS)",
+            pos: matchedNode ? matchedNode.morphology : "Target Vocabulary",
+            tip: matchedNode ? matchedNode.grammarTip : "",
+            nodeId: matchedNode ? matchedNode.id : null
+          };
+          // Also check sentence word banks
+          if (!matchedNode) {
+            for (const s of db.sentences) {
+              const sw = s.words.find(x => PedagogicalBrain.stripPunctuation(x.word) === clean);
+              if (sw) {
+                wordData = { ...sw, word: token, tip: s.grammarExplanation };
+                break;
+              }
+            }
+          }
+          const encoded = encodeURIComponent(JSON.stringify(wordData));
+          return `<span class="xray-word" onclick="App.showXRay(event, '${encoded}')">${token}</span>`;
+        }).join(" ");
+      },
+
+      showXRay(event, encodedJson) {
+        event.stopPropagation();
+        SoundFX.playTap();
+        const data = JSON.parse(decodeURIComponent(encodedJson));
+        const pop = document.getElementById("xray-popover");
+
+        const cleanTerm = data.word.replace(/[¿?¡!.,;:]/g, "");
+        document.getElementById("xray-term").textContent = cleanTerm;
+        document.getElementById("xray-meaning").textContent = data.meaning || "Target phrase";
+        document.getElementById("xray-lemma").textContent = data.lemma || cleanTerm;
+        document.getElementById("xray-pos").textContent = data.pos || "Morphological unit";
+        document.getElementById("xray-tip").textContent = data.tip || "Tap the speaker to hear isolated native phonetics.";
+
+        // Bind isolated TTS speaker
+        document.getElementById("xray-speak-btn").onclick = () => {
+          VoicePipeline.speak(cleanTerm, CURRICULUM_DB[this.state.currentLang].voiceCode);
+        };
+
+        // Bind Pin to Flashcards
+        const lang = this.state.currentLang;
+        const db = CURRICULUM_DB[lang];
+        const matchedNode = db.nodes.find(n =>
+          PedagogicalBrain.stripPunctuation(n.term) === PedagogicalBrain.stripPunctuation(cleanTerm)
+        ) || db.nodes[0];
+
+        const st = this.state.fsrs[lang][matchedNode.id];
+        const pinLabel = document.getElementById("xray-pin-label");
+        pinLabel.textContent = st && st.pinned ? "Pinned in FSRS Vault ✓" : "+ Pin to Flashcards";
+
+        document.getElementById("xray-pin-btn").onclick = () => {
+          this.state.fsrs[lang][matchedNode.id].pinned = !this.state.fsrs[lang][matchedNode.id].pinned;
+          if (this.state.fsrs[lang][matchedNode.id].reps === 0) {
+            this.state.fsrs[lang][matchedNode.id].reps = 1;
+            this.state.fsrs[lang][matchedNode.id].stability = 1.5;
+            this.state.fsrs[lang][matchedNode.id].lastReviewed = Date.now();
+            this.state.fsrs[lang][matchedNode.id].mastery = 1;
+          }
+          SoundFX.playCorrect();
+          this.saveState();
+          pinLabel.textContent = this.state.fsrs[lang][matchedNode.id].pinned ? "Pinned in FSRS Vault ✓" : "+ Pin to Flashcards";
+          this.updateTelemetryBar();
+        };
+
+        // Position floating popover safely inside viewport
+        pop.classList.remove("hidden");
+        const rect = event.target.getBoundingClientRect();
+        const top = Math.min(window.innerHeight - 230, Math.max(12, rect.bottom + 8));
+        const left = Math.min(window.innerWidth - 300, Math.max(12, rect.left - 40));
+        pop.style.top = `${top}px`;
+        pop.style.left = `${left}px`;
+      },
+
+      hideXRay() {
+        const pop = document.getElementById("xray-popover");
+        if (pop) pop.classList.add("hidden");
+      },
+
+      /**
+       * VIEW 1: THE COMMAND CENTER (DASHBOARD & SKILL MAP)
+       */
+      renderDashboard() {
+        const lang = this.state.currentLang;
+        const db = CURRICULUM_DB[lang];
+        const langFsrs = this.state.fsrs[lang];
+
+        document.getElementById("dashboard-welcome-title").textContent = `${db.flag} ${db.name} Cognitive Skill Path`;
+
+        const container = document.getElementById("skill-map-container");
+        container.innerHTML = db.units.map((unit, uIdx) => {
+          const unitNodes = db.nodes.filter(n => n.unit === unit.id);
+          const masteredInUnit = unitNodes.filter(n => (langFsrs[n.id]?.mastery || 0) >= 2).length;
+          const unitPct = unitNodes.length ? Math.round((masteredInUnit / unitNodes.length) * 100) : 0;
+
+          const nodesHtml = unitNodes.map(node => {
+            const st = langFsrs[node.id] || { mastery: 0, reps: 0, stability: 0 };
+            const R = st.reps > 0 ? Math.round(PedagogicalBrain.computeRetrievability(st) * 100) : 0;
+            const mastery = st.mastery || 0;
+            const crownIcons = "👑".repeat(mastery) || "🌱";
+            const tierLabel = mastery === 0 ? "New" : mastery === 1 ? "Tier 1: Bank" : mastery === 2 ? "Tier 2: Ghost" : "Tier 3: Recall";
+            const isFading = st.reps > 0 && R < 85;
+
+            return `
+              <div onclick="App.startUnitLesson(${unit.id}, '${node.id}')" class="group relative rounded-2xl p-4 bg-white dark:bg-slate-900 border-2 ${
+                isFading
+                  ? "border-amber-500/70"
+                  : mastery >= 3
+                  ? "border-emerald-500/60"
+                  : mastery >= 1
+                  ? "border-indigo-500/50"
+                  : "border-slate-200 dark:border-slate-800"
+              } hover:border-indigo-500 transition-all cursor-pointer btn-tactile flex flex-col justify-between">
+                <div class="flex items-start justify-between gap-2">
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${
+                    node.type === "SYNTACTIC" ? "bg-purple-500/20 text-purple-400" : "bg-indigo-500/20 text-indigo-400"
+                  }">${node.type}</span>
+                  <span class="text-xs font-bold" title="Mastery Crowns">${crownIcons}</span>
+                </div>
+
+                <div class="my-3">
+                  <div class="flex items-center gap-1.5">
+                    <h4 class="text-lg font-black group-hover:text-indigo-400 transition">${node.term}</h4>
+                    <button onclick="event.stopPropagation(); VoicePipeline.speak('${node.term.replace(/'/g, "\\'")}')" class="text-xs opacity-60 hover:opacity-100 p-1">🔊</button>
+                  </div>
+                  <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">${node.translation}</p>
+                </div>
+
+                <div class="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                  <div class="flex justify-between text-[11px] font-bold">
+                    <span class="text-slate-400">${tierLabel}</span>
+                    <span class="${isFading ? "text-amber-400" : "text-emerald-400"}">${st.reps > 0 ? `R: ${R}%` : "Unseen"}</span>
+                  </div>
+                  <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div class="h-full ${isFading ? "bg-amber-400" : "bg-emerald-500"}" style="width: ${st.reps > 0 ? R : 8}%"></div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join("");
+
+          return `
+            <div class="rounded-3xl bg-white/60 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-400 font-black text-xs">${unit.cefr}</span>
+                    <h3 class="text-xl font-black">${unit.title}</h3>
+                  </div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${unit.subtitle}</p>
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <button onclick="App.startUnitLesson(${unit.id})" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs btn-tactile">
+                    ▶ Practice Unit ${unit.id}
+                  </button>
+                  <button onclick="App.startBossTestOut(${unit.id})" class="px-3.5 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500 text-amber-400 hover:text-slate-950 border border-amber-500/40 font-black text-xs btn-tactile" title="Jump Ahead / Boss Test-Out">
+                    🏆 Test Out (${unitPct}%)
+                  </button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                ${nodesHtml}
+              </div>
+            </div>
+          `;
+        }).join("");
+      },
+
+      /**
+       * VIEW 2: DYNAMIC 10-STEP LESSON ENGINE (WITH PROGRESSIVE SCAFFOLDING & SMART DRILL LOOP)
+       */
+      startAdaptiveLesson() {
+        this.launchLessonSession({ mode: "ADAPTIVE", unitId: null });
+      },
+
+      startFadingReview() {
+        const m = this.getLanguageMetrics();
+        if (m.fadingNodes.length === 0) {
+          this.showToast("All active memories are above 85% Retrievability! Launching mixed adaptive lesson.", "emerald");
+        }
+        this.launchLessonSession({ mode: "FADING", unitId: null });
+      },
+
+      startWeakestTenDrill() {
+        this.launchLessonSession({ mode: "WEAKEST_10", unitId: null });
+      },
+
+      startUnitLesson(unitId, focusNodeId = null) {
+        this.launchLessonSession({ mode: "UNIT", unitId, focusNodeId });
+      },
+
+      startBossTestOut(unitId) {
+        this.showToast(`🏆 Unit ${unitId} Boss Challenge: Tier 3 Active Production Required!`, "amber");
+        this.launchLessonSession({ mode: "BOSS", unitId });
+      },
+
+      buildLessonSteps(config) {
+        const lang = this.state.currentLang;
+        const db = CURRICULUM_DB[lang];
+        const langFsrs = this.state.fsrs[lang];
+
+        let poolSentences = db.sentences.filter(s => !config.unitId || s.unit === config.unitId);
+        if (poolSentences.length === 0) poolSentences = db.sentences;
+
+        // Determine highest-priority target node
+        let focusNode = db.nodes.find(n => n.id === config.focusNodeId) ||
+                        db.nodes.find(n => !config.unitId || n.unit === config.unitId) ||
+                        db.nodes[0];
+
+        // Calculate average mastery of nodes in this unit to drive Progressive Scaffolding (Tier 1 vs Tier 2 vs Tier 3)
+        const getSentenceMastery = (sent) => {
+          if (config.mode === "BOSS") return 3;
+          if (!sent.nodeIds || sent.nodeIds.length === 0) return 1;
+          const scores = sent.nodeIds.map(nid => langFsrs[nid]?.mastery || 0);
+          const minScore = Math.min(...scores);
+          return minScore;
+        };
+
+        // 10-step pedagogical cycle covering all 6 required Exercise Renderers:
+        // 1. DISCOVERY, 2. BUILDER (or Ghost/Production by Mastery), 3. CLOZE, 4. DICTATION,
+        // 5. SHADOWING (STT), 6. BUILDER, 7. CLOZE, 8. DICTATION, 9. SHADOWING, 10. MINI_BOSS
+        const stepTypes = this.state.commuterMode
+          ? ["DISCOVERY", "DICTATION", "SHADOWING", "DICTATION", "SHADOWING", "CLOZE", "DICTATION", "SHADOWING", "DICTATION", "MINI_BOSS"]
+          : ["DISCOVERY", "BUILDER", "CLOZE", "DICTATION", "SHADOWING", "BUILDER", "CLOZE", "DICTATION", "SHADOWING", "MINI_BOSS"];
+
+        return stepTypes.map((type, idx) => {
+          const sentence = poolSentences[idx % poolSentences.length];
+          const node = db.nodes.find(n => (sentence.nodeIds || []).includes(n.id)) || focusNode;
+          const masteryTier = getSentenceMastery(sentence);
+          return {
+            stepIndex: idx + 1,
+            type,
+            sentence,
+            node,
+            masteryTier,
+            isRemedial: false
+          };
+        });
+      },
+
+      launchLessonSession(config) {
+        SoundFX.playTap();
+        const steps = this.buildLessonSteps(config);
+        this.activeLesson = {
+          config,
+          steps,
+          currentIdx: 0,
+          combo: 0,
+          maxCombo: 0,
+          correctFirstTry: 0,
+          totalAnswered: 0,
+          responseTimes: [],
+          leveledUpNodes: new Set(),
+          questionStartTime: Date.now(),
+          awaitingContinue: false,
+          selectedBankWords: [],
+          availableBankWords: [],
+          selectedClozeOption: null,
+          spokenTranscript: ""
+        };
+
+        document.getElementById("lesson-overlay").classList.remove("hidden");
+        this.renderCurrentLessonStep();
+      },
+
+      closeLessonModal() {
+        this.activeLesson = null;
+        document.getElementById("lesson-overlay").classList.add("hidden");
+        this.renderCurrentView();
+      },
+
+      renderCurrentLessonStep() {
+        const L = this.activeLesson;
+        if (!L) return;
+
+        if (L.currentIdx >= L.steps.length) {
+          this.renderLessonSummaryScreen();
+          return;
+        }
+
+        const step = L.steps[L.currentIdx];
+        L.questionStartTime = Date.now();
+        L.awaitingContinue = false;
+        L.selectedBankWords = [];
+        L.selectedClozeOption = null;
+        L.spokenTranscript = "";
+
+        // Update progress bar & combo
+        const pct = Math.min(100, Math.round(((L.currentIdx) / L.steps.length) * 100));
+        document.getElementById("lesson-progress-bar").style.width = `${Math.max(8, pct)}%`;
+        document.getElementById("lesson-combo-badge").textContent = `${L.combo}x Streak 🔥`;
+
+        // Reset Bottom Feedback Drawer
+        const bottomBar = document.getElementById("lesson-bottom-bar");
+        bottomBar.className = "border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/95 backdrop-blur-md p-4 sm:p-6";
+        document.getElementById("lesson-feedback-content").innerHTML = `
+          <p class="text-xs text-slate-400 font-semibold">
+            Step ${L.currentIdx + 1} of ${L.steps.length} • Press <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono">[Space]</kbd> for audio • <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono">[1-9]</kbd> select chips • <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono">[Enter]</kbd> continue
+          </p>
+        `;
+        const submitBtn = document.getElementById("lesson-submit-btn");
+        submitBtn.textContent = step.type === "DISCOVERY" ? "Got It, Continue [Enter]" : "Check Answer [Enter]";
+        submitBtn.className = "flex-1 sm:flex-initial px-8 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm btn-tactile";
+
+        const stage = document.getElementById("lesson-stage-card");
+
+        // Auto-play TTS if enabled
+        if (this.state.settings.autoTts && step.type !== "CLOZE") {
+          setTimeout(() => {
+            if (this.activeLesson) {
+              VoicePipeline.speak(step.type === "MINI_BOSS" ? step.sentence.npcPrompt : step.sentence.target);
+            }
+          }, 180);
+        }
+
+        // Dispatch to one of the 6 Exercise Renderers (or Remedial Micro-Drill)
+        if (step.type === "DISCOVERY") {
+          this.renderStepDiscovery(stage, step);
+        } else if (step.type === "BUILDER") {
+          this.renderStepMorphologicalBuilder(stage, step);
+        } else if (step.type === "CLOZE" || step.type === "MICRO_DRILL") {
+          this.renderStepContextualCloze(stage, step);
+        } else if (step.type === "DICTATION") {
+          this.renderStepBlindDictation(stage, step);
+        } else if (step.type === "SHADOWING") {
+          this.renderStepPronunciationShadowing(stage, step);
+        } else if (step.type === "MINI_BOSS") {
+          this.renderStepMiniBoss(stage, step);
+        }
+      },
+
+      // RENDERER 1: Context Discovery Card
+      renderStepDiscovery(stage, step) {
+        const s = step.sentence;
+        const n = step.node;
+        stage.innerHTML = `
+          <div class="space-y-5">
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-400 font-black text-xs uppercase">
+                ✨ Step 1: Context Discovery & Morphology
+              </span>
+              <span class="text-xs font-bold text-slate-400">CEFR ${n.cefr}</span>
+            </div>
+
+            <!-- Comic / Dialogue Context Bubble -->
+            <div class="p-5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-3">
+              <div class="flex items-start justify-between gap-3">
+                <div class="text-xl sm:text-2xl font-black leading-relaxed">
+                  ${this.renderInteractiveSentence(s)}
+                </div>
+                <button onclick="VoicePipeline.speak('${s.target.replace(/'/g, "\\'")}')" class="p-3 rounded-2xl bg-indigo-600 text-white btn-tactile shrink-0" title="Listen [Spacebar]">
+                  🔊
+                </button>
+              </div>
+              <p class="text-sm font-bold text-indigo-500 dark:text-indigo-300">"${s.english}"</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 font-mono">Literal: ${s.literal}</p>
+            </div>
+
+            <!-- Spotlight Node & 1-Sentence Grammar Pattern -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
+                <div class="text-xs font-black uppercase text-emerald-400 mb-1">Spotlight Node</div>
+                <div class="text-lg font-black">${n.term} → <span class="text-emerald-400">${n.translation}</span></div>
+                <div class="text-xs text-slate-400 mt-1">Root: <strong class="text-slate-200">${n.root}</strong> • ${n.morphology}</div>
+              </div>
+              <div class="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30">
+                <div class="text-xs font-black uppercase text-amber-400 mb-1">💡 Grammar X-Ray Pattern</div>
+                <p class="text-xs leading-relaxed text-slate-700 dark:text-slate-200">${s.grammarExplanation}</p>
+              </div>
+            </div>
+          </div>
+        `;
+      },
+
+      // RENDERER 2: Morphological Word-Bank Builder with 3-Tier Progressive Scaffolding
+      renderStepMorphologicalBuilder(stage, step) {
+        const L = this.activeLesson;
+        const s = step.sentence;
+        const tier = step.masteryTier; // 0-1: Word Bank, 2: First-Letter Ghost Boxes, 3: Full Production
+
+        if (tier <= 1) {
+          // Initialize shuffled bank chips once per step
+          if (L.availableBankWords.length === 0 && L.selectedBankWords.length === 0) {
+            const rawWords = s.words.map(w => w.word);
+            const combined = [...rawWords, ...(s.distractors || []).slice(0, 3)];
+            L.availableBankWords = combined
+              .map((word, idx) => ({ id: `chip_${idx}`, word }))
+              .sort(() => Math.random() - 0.5);
+          }
+
+          this.updateWordBankDOM(stage, step);
+        } else if (tier === 2) {
+          // Tier 2: Assisted Recall with First-Letter Ghost Boxes
+          const ghostHint = s.words.map(w => {
+            const clean = w.word.replace(/[¿?¡!.,]/g, "");
+            return clean[0] + "_".repeat(Math.max(1, clean.length - 1));
+          }).join("  ");
+
+          stage.innerHTML = `
+            <div class="space-y-5">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-400 font-black text-xs uppercase">
+                  🧠 Mastery Tier 2: Assisted Ghost Recall (No Word Bubbles)
+                </span>
+                <button onclick="App.downgradeStepToWordBank()" class="text-xs font-bold text-indigo-400 hover:underline">
+                  Show Hint Chips
+                </button>
+              </div>
+
+              <div class="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                <div class="text-xs font-bold uppercase text-slate-400 mb-1">Translate into ${CURRICULUM_DB[this.state.currentLang].name}:</div>
+                <div class="text-lg sm:text-xl font-black">"${s.english}"</div>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-indigo-950/50 border border-indigo-500/30 font-mono text-sm tracking-wider text-indigo-300">
+                Ghost Structure: ${ghostHint}
+              </div>
+
+              <input id="lesson-text-input" type="text" autocomplete="off" placeholder="Type the full sentence using the first-letter cues..." class="w-full bg-slate-100 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-indigo-500 rounded-2xl px-4 py-3.5 text-base font-bold focus:outline-none" />
+            </div>
+          `;
+          setTimeout(() => document.getElementById("lesson-text-input")?.focus(), 50);
+        } else {
+          // Tier 3+: Pure Active Production (Keyboard or Voice)
+          stage.innerHTML = `
+            <div class="space-y-5">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 font-black text-xs uppercase">
+                  👑 Mastery Tier 3: Pure Active Recall
+                </span>
+                <button onclick="App.downgradeStepToGhost()" class="text-xs font-bold text-indigo-400 hover:underline">
+                  Show Ghost Letters
+                </button>
+              </div>
+
+              <div class="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                <div class="text-xs font-bold uppercase text-slate-400 mb-1">Produce from memory in ${CURRICULUM_DB[this.state.currentLang].name}:</div>
+                <div class="text-lg sm:text-xl font-black">"${s.english}"</div>
+              </div>
+
+              <div class="flex gap-2">
+                <input id="lesson-text-input" type="text" autocomplete="off" placeholder="Type or speak the full translation from memory..." class="flex-1 bg-slate-100 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-indigo-500 rounded-2xl px-4 py-3.5 text-base font-bold focus:outline-none" />
+                <button onclick="App.dictateIntoLessonInput()" class="px-4 rounded-2xl bg-indigo-600/20 hover:bg-indigo-600 text-indigo-400 hover:text-white border border-indigo-500/40 btn-tactile" title="Voice Input">
+                  🎙️
+                </button>
+              </div>
+            </div>
+          `;
+          setTimeout(() => document.getElementById("lesson-text-input")?.focus(), 50);
+        }
+      },
+
+      downgradeStepToWordBank() {
+        const L = this.activeLesson;
+        if (!L) return;
+        L.steps[L.currentIdx].masteryTier = 1;
+        this.renderStepMorphologicalBuilder(document.getElementById("lesson-stage-card"), L.steps[L.currentIdx]);
+      },
+
+      downgradeStepToGhost() {
+        const L = this.activeLesson;
+        if (!L) return;
+        L.steps[L.currentIdx].masteryTier = 2;
+        this.renderStepMorphologicalBuilder(document.getElementById("lesson-stage-card"), L.steps[L.currentIdx]);
+      },
+
+      updateWordBankDOM(stage, step) {
+        const L = this.activeLesson;
+        const s = step.sentence;
+
+        const selectedHtml = L.selectedBankWords.length > 0
+          ? L.selectedBankWords.map((chip, idx) => `
+              <button onclick="App.unselectWordChip('${chip.id}')" class="chip-tactile px-3.5 py-2 rounded-xl font-extrabold text-sm bg-indigo-600 text-white border-indigo-400">
+                ${chip.word}
+              </button>
+            `).join("")
+          : `<span class="text-xs text-slate-400 italic self-center">Tap chips below or press keys [1–9] to assemble the sentence...</span>`;
+
+        const availableHtml = L.availableBankWords.map((chip, idx) => `
+          <button onclick="App.selectWordChip('${chip.id}')" class="chip-tactile px-3.5 py-2 rounded-xl font-bold text-sm flex items-center gap-1.5">
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-500">${idx + 1}</span>
+            <span>${chip.word}</span>
+          </button>
+        `).join("");
+
+        stage.innerHTML = `
+          <div class="space-y-5">
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-400 font-black text-xs uppercase">
+                🧩 Mastery Tier 1: Morphological Word-Bank Builder
+              </span>
+              <button onclick="VoicePipeline.speak('${s.target.replace(/'/g, "\\'")}')" class="text-xs font-bold text-indigo-400 hover:underline flex items-center gap-1">
+                🔊 Replay Audio [Space]
+              </button>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <div class="text-xs font-bold uppercase text-slate-400 mb-1">Assemble in ${CURRICULUM_DB[this.state.currentLang].name}:</div>
+              <div class="text-lg sm:text-xl font-black">"${s.english}"</div>
+            </div>
+
+            <!-- Answer Assembly Tray -->
+            <div class="min-h-[68px] p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-950/70 border-2 border-dashed border-slate-300 dark:border-slate-700 flex flex-wrap gap-2">
+              ${selectedHtml}
+            </div>
+
+            <!-- Shuffled Word Bank Tray -->
+            <div class="flex flex-wrap gap-2 pt-2">
+              ${availableHtml}
+            </div>
+          </div>
+        `;
+      },
+
+      selectWordChip(chipId) {
+        const L = this.activeLesson;
+        if (!L || L.awaitingContinue) return;
+        const idx = L.availableBankWords.findIndex(c => c.id === chipId);
+        if (idx === -1) return;
+        SoundFX.playTap();
+        const [chip] = L.availableBankWords.splice(idx, 1);
+        L.selectedBankWords.push(chip);
+        VoicePipeline.speak(chip.word.replace(/[¿?¡!.,]/g, ""));
+        this.updateWordBankDOM(document.getElementById("lesson-stage-card"), L.steps[L.currentIdx]);
+      },
+
+      unselectWordChip(chipId) {
+        const L = this.activeLesson;
+        if (!L || L.awaitingContinue) return;
+        const idx = L.selectedBankWords.findIndex(c => c.id === chipId);
+        if (idx === -1) return;
+        SoundFX.playTap();
+        const [chip] = L.selectedBankWords.splice(idx, 1);
+        L.availableBankWords.push(chip);
+        this.updateWordBankDOM(document.getElementById("lesson-stage-card"), L.steps[L.currentIdx]);
+      },
+
+      // RENDERER 3: Contextual Cloze (Fill-in-the-Blank) & Smart Micro-Drills
+      renderStepContextualCloze(stage, step) {
+        const L = this.activeLesson;
+        const s = step.sentence;
+        const correctWord = step.customClozeWord || s.clozeWord || s.words[1]?.word.replace(/[,.]/g, "");
+        const options = [correctWord, ...(s.distractors || ["para", "es", "una"]).slice(0, 3)];
+        // Deduplicate & deterministic shuffle
+        const uniqueOpts = Array.from(new Set(options));
+
+        stage.innerHTML = `
+          <div class="space-y-5">
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-full ${
+                step.isRemedial ? "bg-rose-500/20 text-rose-400" : "bg-purple-500/20 text-purple-400"
+              } font-black text-xs uppercase">
+                ${step.isRemedial ? "⚡ 20-Second Smart Micro-Drill (Grammar Recovery)" : "🎯 Contextual Cloze Dialogue"}
+              </span>
+              <span class="text-xs font-bold text-slate-400">${step.node.morphology}</span>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
+              <div class="text-base sm:text-lg font-extrabold leading-relaxed">
+                ${this.renderInteractiveRawText(s.clozeContext)}
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Target Meaning: "${s.english}"</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              ${uniqueOpts.map((opt, idx) => `
+                <button onclick="App.selectClozeOption('${opt.replace(/'/g, "\\'")}')" data-cloze-opt="${opt}" class="cloze-opt-btn chip-tactile p-3.5 rounded-2xl font-extrabold text-sm flex items-center justify-between">
+                  <span>${opt}</span>
+                  <span class="text-xs font-mono px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-400">${idx + 1}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      },
+
+      selectClozeOption(optValue) {
+        const L = this.activeLesson;
+        if (!L || L.awaitingContinue) return;
+        SoundFX.playTap();
+        L.selectedClozeOption = optValue;
+        VoicePipeline.speak(optValue);
+        document.querySelectorAll(".cloze-opt-btn").forEach(btn => {
+          if (btn.dataset.clozeOpt === optValue) {
+            btn.className = "cloze-opt-btn chip-tactile p-3.5 rounded-2xl font-extrabold text-sm flex items-center justify-between bg-indigo-600 text-white border-indigo-400";
+          } else {
+            btn.className = "cloze-opt-btn chip-tactile p-3.5 rounded-2xl font-extrabold text-sm flex items-center justify-between";
+          }
+        });
+      },
+
+      // RENDERER 4: Blind Audio Dictation
+      renderStepBlindDictation(stage, step) {
+        const s = step.sentence;
+        stage.innerHTML = `
+          <div class="space-y-6 text-center">
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-full bg-sky-500/20 text-sky-400 font-black text-xs uppercase">
+                🎧 Blind Audio Dictation
+              </span>
+              <span class="text-xs font-bold text-slate-400">Press [Space] to replay</span>
+            </div>
+
+            <p class="text-sm text-slate-500 dark:text-slate-400">Listen carefully and transcribe exactly what you hear:</p>
+
+            <!-- Big Pulsing Waveform Speaker Buttons -->
+            <div class="flex items-center justify-center gap-4 py-2">
+              <button onclick="VoicePipeline.speak('${s.target.replace(/'/g, "\\'")}', null, false)" class="w-24 h-24 rounded-3xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl btn-tactile flex flex-col items-center justify-center gap-1">
+                <span class="text-3xl">🔊</span>
+                <span class="text-[11px] font-black">1.0x Normal</span>
+              </button>
+              <button onclick="VoicePipeline.speak('${s.target.replace(/'/g, "\\'")}', null, true)" class="w-20 h-20 rounded-3xl bg-amber-500/20 hover:bg-amber-500/30 border-2 border-amber-500/40 text-amber-400 btn-tactile flex flex-col items-center justify-center gap-1">
+                <span class="text-2xl">🐢</span>
+                <span class="text-[11px] font-black">0.75x Slow</span>
+              </button>
+            </div>
+
+            <div class="flex gap-2">
+              <input id="lesson-text-input" type="text" autocomplete="off" placeholder="Type or dictate what you heard..." class="flex-1 bg-slate-100 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-indigo-500 rounded-2xl px-4 py-3.5 text-base font-bold focus:outline-none" />
+              <button onclick="App.dictateIntoLessonInput()" class="px-4 rounded-2xl bg-indigo-600/20 hover:bg-indigo-600 text-indigo-400 hover:text-white border border-indigo-500/40 btn-tactile" title="Speak Instead of Typing">
+                🎙️
+              </button>
+            </div>
+          </div>
+        `;
+        setTimeout(() => document.getElementById("lesson-text-input")?.focus(), 50);
+      },
+
+      // RENDERER 5: Pronunciation Shadowing (Web Speech STT + Waveform)
+      renderStepPronunciationShadowing(stage, step) {
+        const s = step.sentence;
+        stage.innerHTML = `
+          <div class="space-y-5">
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 font-black text-xs uppercase">
+                🎙️ Pronunciation Shadowing (Web Speech STT)
+              </span>
+              <button onclick="VoicePipeline.speak('${s.target.replace(/'/g, "\\'")}')" class="text-xs font-bold text-indigo-400 hover:underline">
+                🔊 Listen Model
+              </button>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2 text-center">
+              <div id="shadowing-target-line" class="text-xl sm:text-2xl font-black leading-relaxed">
+                ${this.renderInteractiveSentence(s)}
+              </div>
+              <p class="text-xs text-slate-400">"${s.english}"</p>
+            </div>
+
+            <!-- Live CSS Waveform & Microphone Trigger -->
+            <div class="flex flex-col items-center gap-3 py-2">
+              <button id="shadowing-mic-btn" onclick="App.triggerShadowingMic()" class="px-6 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm btn-tactile flex items-center gap-3 shadow-lg">
+                <span class="text-xl">🎙️</span>
+                <span id="shadowing-mic-label">Click & Speak Phrase Aloud</span>
+              </button>
+
+              <!-- Animated Waveform Bars -->
+              <div id="shadowing-waveform" class="hidden flex items-center gap-1.5 h-8">
+                <span class="w-1.5 h-7 bg-emerald-400 rounded-full wave-bar" style="animation-delay:0s"></span>
+                <span class="w-1.5 h-7 bg-indigo-400 rounded-full wave-bar" style="animation-delay:0.15s"></span>
+                <span class="w-1.5 h-7 bg-emerald-400 rounded-full wave-bar" style="animation-delay:0.3s"></span>
+                <span class="w-1.5 h-7 bg-indigo-400 rounded-full wave-bar" style="animation-delay:0.45s"></span>
+                <span class="w-1.5 h-7 bg-emerald-400 rounded-full wave-bar" style="animation-delay:0.2s"></span>
+              </div>
+            </div>
+
+            <!-- Clean Keyboard Fallback if Mic Blocked -->
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">Live Voice Transcript / Keyboard Fallback:</label>
+              <input id="lesson-text-input" type="text" autocomplete="off" placeholder="Your spoken transcript appears here (or type directly if on a silent device)..." class="w-full bg-slate-100 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-indigo-500 rounded-2xl px-4 py-3 text-sm font-bold focus:outline-none" />
+            </div>
+          </div>
+        `;
+      },
+
+      triggerShadowingMic() {
+        const wave = document.getElementById("shadowing-waveform");
+        const label = document.getElementById("shadowing-mic-label");
+        const input = document.getElementById("lesson-text-input");
+        if (wave) wave.classList.remove("hidden");
+        if (label) label.textContent = "Listening... Speak clearly now";
+
+        VoicePipeline.startListening(
+          CURRICULUM_DB[this.state.currentLang].voiceCode,
+          (transcript) => {
+            if (wave) wave.classList.add("hidden");
+            if (label) label.textContent = "Captured! Click to Re-Record";
+            if (input) input.value = transcript;
+            this.handleLessonPrimaryAction();
+          },
+          (errMsg) => {
+            if (wave) wave.classList.add("hidden");
+            if (label) label.textContent = "Mic Fallback Active — Type Below";
+            this.showToast(errMsg, "amber");
+            if (input) input.focus();
+          }
+        );
+      },
+
+      dictateIntoLessonInput() {
+        const input = document.getElementById("lesson-text-input");
+        this.showToast("🎙️ Listening for voice input...", "indigo");
+        VoicePipeline.startListening(
+          CURRICULUM_DB[this.state.currentLang].voiceCode,
+          (transcript) => {
+            if (input) input.value = transcript;
+          },
+          (errMsg) => {
+            this.showToast(errMsg, "amber");
+            if (input) input.focus();
+          }
+        );
+      },
+
+      // RENDERER 6: Step 10 Mini-Boss (2-Turn Conversational Reply without Word-Bank Training Wheels)
+      renderStepMiniBoss(stage, step) {
+        const s = step.sentence;
+        stage.innerHTML = `
+          <div class="space-y-5">
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-400 font-black text-xs uppercase">
+                🏆 Step 10 Mini-Boss: Unguided Conversational Reply
+              </span>
+              <span class="text-xs font-bold text-rose-400">No Word-Bank Training Wheels</span>
+            </div>
+
+            <!-- NPC Prompt Bubble -->
+            <div class="flex items-start gap-3 p-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <div class="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center text-xl shrink-0">🗣️</div>
+              <div class="flex-1">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-black text-indigo-400">Native Locutor</span>
+                  <button onclick="VoicePipeline.speak('${s.npcPrompt.replace(/'/g, "\\'")}')" class="text-xs">🔊</button>
+                </div>
+                <p class="text-base sm:text-lg font-extrabold mt-0.5">${this.renderInteractiveRawText(s.npcPrompt)}</p>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-xs font-bold text-indigo-300">
+              Your Communication Goal: Respond by saying <strong class="text-white">"${s.english}"</strong>
+            </div>
+
+            <div class="flex gap-2">
+              <input id="lesson-text-input" type="text" autocomplete="off" placeholder="Type or speak your full reply in ${CURRICULUM_DB[this.state.currentLang].name}..." class="flex-1 bg-slate-100 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 focus:border-indigo-500 rounded-2xl px-4 py-3.5 text-base font-bold focus:outline-none" />
+              <button onclick="App.dictateIntoLessonInput()" class="px-4 rounded-2xl bg-indigo-600/20 hover:bg-indigo-600 text-indigo-400 hover:text-white border border-indigo-500/40 btn-tactile">
+                🎙️
+              </button>
+            </div>
+          </div>
+        `;
+        setTimeout(() => document.getElementById("lesson-text-input")?.focus(), 50);
+      },
+
+      /**
+       * LESSON SUBMISSION, DIFF EVALUATION & ZERO-PUNISHMENT "SMART DRILL" LOOP
+       */
+      handleLessonPrimaryAction() {
+        const L = this.activeLesson;
+        if (!L) return;
+
+        if (L.awaitingContinue) {
+          L.currentIdx++;
+          this.renderCurrentLessonStep();
+          return;
+        }
+
+        const step = L.steps[L.currentIdx];
+        if (step.type === "DISCOVERY") {
+          SoundFX.playCorrect();
+          L.currentIdx++;
+          this.renderCurrentLessonStep();
+          return;
+        }
+
+        const responseTimeMs = Date.now() - L.questionStartTime;
+        const s = step.sentence;
+        let userResponse = "";
+        let expectedTarget = s.target;
+
+        if (step.type === "BUILDER" && step.masteryTier <= 1) {
+          userResponse = L.selectedBankWords.map(c => c.word).join(" ");
+        } else if (step.type === "CLOZE" || step.type === "MICRO_DRILL") {
+          userResponse = L.selectedClozeOption || "";
+          expectedTarget = step.customClozeWord || s.clozeWord || s.words[1]?.word;
+        } else {
+          const inputEl = document.getElementById("lesson-text-input");
+          userResponse = inputEl ? inputEl.value : "";
+        }
+
+        const evalResult = PedagogicalBrain.evaluateSubmission(userResponse, expectedTarget);
+        L.awaitingContinue = true;
+        L.totalAnswered++;
+        L.responseTimes.push(responseTimeMs);
+
+        // Update FSRS memory state for all nodes touched by this sentence
+        const lang = this.state.currentLang;
+        const touchedNodeIds = s.nodeIds && s.nodeIds.length > 0 ? s.nodeIds : [step.node.id];
+
+        touchedNodeIds.forEach(nid => {
+          const prev = this.state.fsrs[lang][nid];
+          if (!prev) return;
+          const prevMastery = prev.mastery || 0;
+          const updated = PedagogicalBrain.updateFSRSNode(prev, evalResult.passed, responseTimeMs);
+          this.state.fsrs[lang][nid] = updated;
+          if (updated.mastery > prevMastery) {
+            L.leveledUpNodes.add(nid);
+          }
+        });
+        this.saveState();
+
+        const bottomBar = document.getElementById("lesson-bottom-bar");
+        const feedbackEl = document.getElementById("lesson-feedback-content");
+        const submitBtn = document.getElementById("lesson-submit-btn");
+
+        if (evalResult.passed) {
+          SoundFX.playCorrect();
+          L.combo++;
+          L.maxCombo = Math.max(L.maxCombo, L.combo);
+          if (!step.isRemedial) L.correctFirstTry++;
+
+          if (evalResult.warningType === "ACCENT" || evalResult.warningType === "TYPO") {
+            this.showToast(`⚠️ ${evalResult.message}`, "amber");
+          }
+
+          const speedBoostText = responseTimeMs < 3000
+            ? "⚡ <3s Fast Recall (2.2x FSRS Stability Boost!)"
+            : responseTimeMs > 12000
+            ? "🐢 >12s Deliberate Recall (1.2x Stability Boost)"
+            : "✓ Standard Recall (1.65x Stability Boost)";
+
+          bottomBar.className = "drawer-enter border-t-2 border-emerald-500 bg-emerald-950/90 text-white p-4 sm:p-6";
+          feedbackEl.innerHTML = `
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-emerald-400 font-black text-base">✓ Correct!</span>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-xs font-bold">${speedBoostText}</span>
+                ${evalResult.warningType !== "NONE" ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/30 text-amber-300 text-xs font-extrabold">${evalResult.message}</span>` : ""}
+              </div>
+              <p class="text-xs text-emerald-200 font-mono">Literal: ${s.literal}</p>
+            </div>
+          `;
+          submitBtn.textContent = "Continue [Enter]";
+          submitBtn.className = "flex-1 sm:flex-initial px-8 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm btn-tactile";
+        } else {
+          // ZERO-PUNISHMENT "SMART DRILL" LOOP (No Hearts lost! Color-coded diff + Grammar X-Ray + 20s Micro-Drill queued)
+          SoundFX.playError();
+          L.combo = 0;
+          const stageCard = document.getElementById("lesson-stage-card");
+          stageCard.classList.remove("animate-shake");
+          void stageCard.offsetWidth;
+          stageCard.classList.add("animate-shake");
+
+          const diffBadges = evalResult.wordDiffs.map(d => {
+            if (d.status === "exact") {
+              return `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-xs">${d.expected}</span>`;
+            }
+            return `<span class="px-2 py-0.5 rounded bg-rose-500/30 text-rose-300 line-through text-xs">${d.user}</span> <span class="px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-200 font-black text-xs">${d.expected}</span>`;
+          }).join(" ");
+
+          bottomBar.className = "drawer-enter border-t-2 border-rose-500 bg-rose-950/95 text-white p-4 sm:p-6";
+          feedbackEl.innerHTML = `
+            <div class="space-y-2">
+              <div class="flex items-center gap-2">
+                <span class="text-rose-400 font-black text-base">✕ Let's X-Ray That Rule (Smart Micro-Drill Queued)</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs text-rose-200 font-bold">Diff:</span> ${diffBadges}
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-900/90 border border-rose-500/40 text-xs text-amber-200 leading-relaxed">
+                <strong>📐 Grammar X-Ray:</strong> ${s.grammarExplanation}
+              </div>
+            </div>
+          `;
+          submitBtn.textContent = "Launch 20s Micro-Drill [Enter]";
+          submitBtn.className = "flex-1 sm:flex-initial px-8 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm btn-tactile";
+
+          // Push a quick Remedial Micro-Drill right after this step + re-queue the missed item at the end
+          if (!step.isRemedial) {
+            const microDrillStep = {
+              stepIndex: L.steps.length + 1,
+              type: "MICRO_DRILL",
+              sentence: s,
+              node: step.node,
+              masteryTier: 1,
+              isRemedial: true,
+              customClozeWord: s.clozeWord
+            };
+            L.steps.splice(L.currentIdx + 1, 0, microDrillStep);
+            L.steps.push({ ...step, isRemedial: true });
+          }
+        }
+      },
+
+      skipCurrentStep() {
+        const L = this.activeLesson;
+        if (!L) return;
+        SoundFX.playTap();
+        L.currentIdx++;
+        this.renderCurrentLessonStep();
+      },
+
+      /**
+       * POST-LESSON ANALYTICS SUMMARY SCREEN
+       */
+      renderLessonSummaryScreen() {
+        SoundFX.playFanfare();
+        const L = this.activeLesson;
+        const lang = this.state.currentLang;
+        const db = CURRICULUM_DB[lang];
+
+        const accuracy = L.totalAnswered > 0 ? Math.round((L.correctFirstTry / L.totalAnswered) * 100) : 100;
+        const avgSpeedMs = L.responseTimes.length > 0
+          ? Math.round(L.responseTimes.reduce((a, b) => a + b, 0) / L.responseTimes.length)
+          : 2150;
+
+        this.state.cefrBonus = +((this.state.cefrBonus || 0) + 0.04).toFixed(2);
+        this.saveState();
+
+        const leveledList = Array.from(L.leveledUpNodes).map(nid => {
+          const node = db.nodes.find(n => n.id === nid);
+          const st = this.state.fsrs[lang][nid];
+          return node ? `<li class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs font-extrabold text-emerald-300">${node.term} (${node.translation}) → Tier ${st.mastery} • S: ${st.stability}d</li>` : "";
+        }).join("");
+
+        document.getElementById("lesson-progress-bar").style.width = "100%";
+        const stage = document.getElementById("lesson-stage-card");
+        stage.innerHTML = `
+          <div class="text-center space-y-6 py-4">
+            <div class="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-gradient-to-br from-emerald-400 to-indigo-600 text-4xl shadow-xl">
+              🏆
+            </div>
+            <div>
+              <h2 class="text-2xl sm:text-3xl font-black">Cognitive Session Complete!</h2>
+              <p class="text-sm text-slate-400 mt-1">FSRS Retrievability curves updated in localStorage.</p>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+              <div class="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <div class="text-xs font-black uppercase text-slate-400">Accuracy</div>
+                <div class="text-2xl font-black text-emerald-400 mt-1">${accuracy}%</div>
+              </div>
+              <div class="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <div class="text-xs font-black uppercase text-slate-400">Avg Speed</div>
+                <div class="text-2xl font-black text-indigo-400 mt-1">${avgSpeedMs}ms</div>
+              </div>
+              <div class="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <div class="text-xs font-black uppercase text-slate-400">CEFR Gain</div>
+                <div class="text-2xl font-black text-amber-400 mt-1">+0.04</div>
+              </div>
+            </div>
+
+            <div class="text-left p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+              <h4 class="text-xs font-black uppercase text-slate-400">Memory Stability & Scaffolding Upgrades</h4>
+              <ul class="flex flex-wrap gap-2">
+                ${leveledList || `<li class="text-xs text-slate-400">All reviewed nodes reinforced with FSRS stability boost!</li>`}
+              </ul>
+            </div>
+          </div>
+        `;
+
+        const submitBtn = document.getElementById("lesson-submit-btn");
+        submitBtn.textContent = "Return to Command Center [Enter]";
+        submitBtn.onclick = () => {
+          submitBtn.onclick = () => App.handleLessonPrimaryAction();
+          this.closeLessonModal();
+        };
+      },
+
+      /**
+       * VIEW 3: "THE CITY" — AI ROLEPLAY SANDBOX (OFFLINE INTENT ENGINE + OPTIONAL LIVE LLM)
+       */
+      initRoleplayDefault() {
+        const scenarios = CURRICULUM_DB[this.state.currentLang].roleplayScenarios;
+        if (scenarios && scenarios.length > 0) {
+          this.selectRoleplayScenario(scenarios[0].id);
+        }
+      },
+
+      renderCityView() {
+        const lang = this.state.currentLang;
+        const scenarios = CURRICULUM_DB[lang].roleplayScenarios;
+        const hasKey = !!(this.state.settings.apiKey && this.state.settings.apiKey.trim().length > 8);
+
+        const badge = document.getElementById("roleplay-engine-badge");
+        badge.textContent = hasKey
+          ? "🤖 Live LLM + FSRS Vocabulary Injection Active"
+          : "⚡ Offline Intent & Grammar Engine Active";
+
+        const grid = document.getElementById("city-locations-grid");
+        grid.innerHTML = scenarios.map(sc => {
+          const isSelected = this.activeRoleplay && this.activeRoleplay.scenario.id === sc.id;
+          return `
+            <div onclick="App.selectRoleplayScenario('${sc.id}')" class="rounded-2xl p-4 border-2 cursor-pointer transition-all btn-tactile ${
+              isSelected
+                ? "bg-indigo-600/15 border-indigo-500"
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-500/50"
+            }">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                  <span class="text-3xl">${sc.npcAvatar}</span>
+                  <div>
+                    <h4 class="font-black text-base">${sc.title}</h4>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">${sc.npcName}</p>
+                  </div>
+                </div>
+                <span class="px-2.5 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-400 font-black text-xs">${sc.cefr}</span>
+              </div>
+            </div>
+          `;
+        }).join("");
+      },
+
+      selectRoleplayScenario(scenarioId) {
+        const lang = this.state.currentLang;
+        const sc = CURRICULUM_DB[lang].roleplayScenarios.find(x => x.id === scenarioId);
+        if (!sc) return;
+
+        this.activeRoleplay = {
+          scenario: sc,
+          completedMissions: new Set(),
+          messages: [
+            {
+              sender: "NPC",
+              text: sc.openingLine,
+              english: sc.openingEnglish,
+              tip: null
+            }
+          ]
+        };
+
+        this.renderCityView();
+        this.renderRoleplayWorkspace();
+      },
+
+      resetRoleplaySession() {
+        if (!this.activeRoleplay) return;
+        SoundFX.playTap();
+        this.selectRoleplayScenario(this.activeRoleplay.scenario.id);
+      },
+
+      renderRoleplayWorkspace() {
+        if (!this.activeRoleplay) return;
+        const { scenario, completedMissions, messages } = this.activeRoleplay;
+
+        document.getElementById("rp-npc-avatar").textContent = scenario.npcAvatar;
+        document.getElementById("rp-title").textContent = scenario.title;
+        document.getElementById("rp-npc-name").textContent = `${scenario.npcName} • CEFR ${scenario.cefr}`;
+        document.getElementById("rp-chat-header-title").textContent = `${scenario.npcName} — ${scenario.title}`;
+
+        // Render Missions Checklist
+        const missionsEl = document.getElementById("rp-missions-list");
+        missionsEl.innerHTML = scenario.missionGoals.map(m => {
+          const done = completedMissions.has(m.id);
+          return `
+            <li class="flex items-start gap-2.5 p-2.5 rounded-xl border ${
+              done
+                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400 font-extrabold"
+                : "bg-slate-100 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/70 text-slate-600 dark:text-slate-300"
+            }">
+              <span>${done ? "✅" : "⬜"}</span>
+              <span class="text-xs leading-snug">${m.label}</span>
+            </li>
+          `;
+        }).join("");
+
+        // Render Clickable Helper Phrases
+        const helpersEl = document.getElementById("rp-helper-phrases");
+        helpersEl.innerHTML = (scenario.helperPhrases || []).map(phrase => `
+          <button onclick="App.insertRoleplayPhrase('${phrase.replace(/'/g, "\\'")}')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-xs font-bold border border-slate-300 dark:border-slate-700 transition">
+            ${phrase}
+          </button>
+        `).join("");
+
+        // Render Chat Feed
+        const feed = document.getElementById("rp-chat-feed");
+        feed.innerHTML = messages.map(msg => {
+          if (msg.sender === "NPC") {
+            return `
+              <div class="flex items-start gap-3 max-w-[88%]">
+                <div class="w-9 h-9 rounded-xl bg-indigo-500/20 flex items-center justify-center text-lg shrink-0">${scenario.npcAvatar}</div>
+                <div class="rounded-2xl rounded-tl-none p-3.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1.5">
+                  <div class="flex items-center justify-between gap-3">
+                    <span class="text-[11px] font-black text-indigo-400">${scenario.npcName}</span>
+                    <button onclick="VoicePipeline.speak('${msg.text.replace(/'/g, "\\'")}')" class="text-xs opacity-75 hover:opacity-100">🔊</button>
+                  </div>
+                  <div class="text-sm font-bold leading-relaxed">${this.renderInteractiveRawText(msg.text)}</div>
+                  <p class="text-xs text-slate-400 italic">${msg.english || ""}</p>
+                  ${msg.tip ? `<div class="mt-2 p-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[11px] text-amber-300 font-semibold">💡 ${msg.tip}</div>` : ""}
+                </div>
+              </div>
+            `;
+          } else {
+            return `
+              <div class="flex justify-end">
+                <div class="max-w-[82%] rounded-2xl rounded-tr-none p-3.5 bg-indigo-600 text-white shadow-md">
+                  <div class="text-sm font-bold">${msg.text}</div>
+                </div>
+              </div>
+            `;
+          }
+        }).join("");
+        feed.scrollTop = feed.scrollHeight;
+      },
+
+      insertRoleplayPhrase(phrase) {
+        const input = document.getElementById("rp-user-input");
+        if (input) {
+          input.value = phrase;
+          input.focus();
+        }
+      },
+
+      startRoleplayVoiceInput() {
+        const input = document.getElementById("rp-user-input");
+        this.showToast("🎙️ Speak your response to the NPC...", "indigo");
+        VoicePipeline.startListening(
+          CURRICULUM_DB[this.state.currentLang].voiceCode,
+          (transcript) => {
+            if (input) input.value = transcript;
+            this.sendRoleplayMessage();
+          },
+          (errMsg) => {
+            this.showToast(errMsg, "amber");
+            if (input) input.focus();
+          }
+        );
+      },
+
+      async sendRoleplayMessage() {
+        const input = document.getElementById("rp-user-input");
+        if (!input || !this.activeRoleplay) return;
+        const userText = input.value.trim();
+        if (!userText) return;
+
+        input.value = "";
+        SoundFX.playTap();
+        const { scenario, completedMissions, messages } = this.activeRoleplay;
+        messages.push({ sender: "USER", text: userText });
+
+        // Check Mission Objectives
+        const normalizedInput = PedagogicalBrain.stripAccents(PedagogicalBrain.stripPunctuation(userText));
+        let newlyCompleted = false;
+        scenario.missionGoals.forEach(goal => {
+          if (!completedMissions.has(goal.id)) {
+            const matched = goal.keywords.some(kw => normalizedInput.includes(PedagogicalBrain.stripAccents(kw.toLowerCase())));
+            if (matched) {
+              completedMissions.add(goal.id);
+              newlyCompleted = true;
+            }
+          }
+        });
+
+        if (newlyCompleted) {
+          SoundFX.playCorrect();
+          this.showToast("✅ Mission Objective Accomplished!", "emerald");
+        }
+
+        this.renderRoleplayWorkspace();
+
+        // Check if optional API key is configured for Mode B, else run built-in Offline Intent Engine (Mode A)
+        const apiKey = (this.state.settings.apiKey || "").trim();
+        if (apiKey.length > 10) {
+          try {
+            const liveReply = await this.callOptionalLiveLLM(apiKey, scenario, userText);
+            messages.push(liveReply);
+            VoicePipeline.speak(liveReply.text);
+            this.renderRoleplayWorkspace();
+            return;
+          } catch (e) {
+            // Fall through gracefully to offline engine
+          }
+        }
+
+        // Mode A: Built-in Smart Keyword & Intent Engine (100% Offline)
+        let matchedIntent = null;
+        for (const intent of scenario.intents) {
+          if (intent.match.some(kw => normalizedInput.includes(PedagogicalBrain.stripAccents(kw.toLowerCase())))) {
+            matchedIntent = intent;
+            break;
+          }
+        }
+
+        const npcMsg = matchedIntent
+          ? {
+              sender: "NPC",
+              text: matchedIntent.reply,
+              english: matchedIntent.replyEnglish,
+              tip: matchedIntent.tip
+            }
+          : {
+              sender: "NPC",
+              text: scenario.fallbackReply,
+              english: scenario.fallbackEnglish,
+              tip: "Try using one of the target helper phrases on the left to complete your remaining mission objectives."
+            };
+
+        setTimeout(() => {
+          messages.push(npcMsg);
+          VoicePipeline.speak(npcMsg.text);
+          this.renderRoleplayWorkspace();
+        }, 260);
+      },
+
+      async callOptionalLiveLLM(apiKey, scenario, userText) {
+        const lang = this.state.currentLang;
+        const db = CURRICULUM_DB[lang];
+        const knownWords = db.nodes
+          .filter(n => (this.state.fsrs[lang][n.id]?.reps || 0) > 0)
+          .map(n => n.term)
+          .join(", ");
+
+        const systemPrompt = `You are ${scenario.npcName} in ${scenario.title}. Reply in ${db.name} (CEFR ${scenario.cefr}) using 90% these known words: [${knownWords}]. Return JSON: {"text":"target language reply","english":"english translation","tip":"brief grammar correction or tip"}`;
+
+        if (apiKey.startsWith("AIza")) {
+          // Gemini API endpoint
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: `${systemPrompt}\nUser said: ${userText}` }] }]
+            })
+          });
+          const data = await res.json();
+          const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          const jsonMatch = raw.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            const parsed = JSON.parse(jsonMatch[0]);
+            return { sender: "NPC", text: parsed.text, english: parsed.english, tip: parsed.tip };
+          }
+        }
+        throw new Error("Fallback to offline engine");
+      },
+
+      /**
+       * VIEW 4: THE KNOWLEDGE GRAPH & FSRS VAULT
+       */
+      setVaultFilter(filter) {
+        this.vaultFilter = filter;
+        SoundFX.playTap();
+        document.querySelectorAll(".vault-tab-btn").forEach(btn => {
+          if (btn.dataset.vaultTab === filter) {
+            btn.className = "vault-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white";
+          } else {
+            btn.className = "vault-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-200 dark:bg-slate-800";
+          }
+        });
+        this.renderVault();
+      },
+
+      renderVault() {
+        const lang = this.state.currentLang;
+        const db = CURRICULUM_DB[lang];
+        const langFsrs = this.state.fsrs[lang];
+        const query = (document.getElementById("vault-search")?.value || "").toLowerCase();
+
+        const filtered = db.nodes.filter(node => {
+          const st = langFsrs[node.id] || { reps: 0, stability: 0, pinned: false };
+          const R = st.reps > 0 ? PedagogicalBrain.computeRetrievability(st) : 0;
+
+          if (this.vaultFilter === "FADING" && !(st.reps > 0 && R < 0.85)) return false;
+          if (this.vaultFilter === "GRAMMAR" && node.type !== "SYNTACTIC") return false;
+          if (this.vaultFilter === "PINNED" && !st.pinned) return false;
+
+          if (query) {
+            const hay = `${node.term} ${node.root} ${node.translation} ${node.cefr} ${node.morphology}`.toLowerCase();
+            if (!hay.includes(query)) return false;
+          }
+          return true;
+        });
+
+        const grid = document.getElementById("vault-nodes-grid");
+        if (filtered.length === 0) {
+          grid.innerHTML = `<div class="col-span-full p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-sm text-slate-400">No FSRS nodes match this filter.</div>`;
+          return;
+        }
+
+        grid.innerHTML = filtered.map(node => {
+          const st = langFsrs[node.id] || { reps: 0, stability: 0, mastery: 0, pinned: false };
+          const R = st.reps > 0 ? Math.round(PedagogicalBrain.computeRetrievability(st) * 100) : 0;
+          const isFading = st.reps > 0 && R < 85;
+          const nextReviewText = st.reps === 0
+            ? "Unseen"
+            : isFading
+            ? "Due Now (Fading)"
+            : `In ${Math.max(1, Math.round(st.stability))}d`;
+
+          return `
+            <div class="rounded-2xl p-4 bg-white dark:bg-slate-900 border ${
+              isFading ? "border-amber-500/70" : "border-slate-200 dark:border-slate-800"
+            } flex flex-col justify-between space-y-3">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 font-black text-[10px]">${node.cefr}</span>
+                    <span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-400 font-bold text-[10px]">${node.type}</span>
+                  </div>
+                  <button onclick="App.togglePinVaultNode('${node.id}')" class="text-sm ${st.pinned ? "opacity-100" : "opacity-30 hover:opacity-80"}" title="Pin Flashcard">📌</button>
+                </div>
+
+                <div class="mt-2.5 flex items-center justify-between">
+                  <div>
+                    <h4 class="text-lg font-black">${node.term}</h4>
+                    <p class="text-xs font-bold text-indigo-400">${node.translation}</p>
+                  </div>
+                  <button onclick="VoicePipeline.speak('${node.term.replace(/'/g, "\\'")}')" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white transition">🔊</button>
+                </div>
+
+                <p class="text-[11px] text-slate-400 mt-2"><strong>Root:</strong> ${node.root} • ${node.morphology}</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 italic mt-1">${node.grammarTip}</p>
+              </div>
+
+              <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                <div class="flex justify-between text-[11px] font-bold">
+                  <span>Retrievability: <strong class="${isFading ? "text-amber-400" : "text-emerald-400"}">${R}%</strong> (S: ${st.stability || 0}d)</span>
+                  <span class="text-slate-400">Next: ${nextReviewText}</span>
+                </div>
+                <div class="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full ${isFading ? "bg-amber-400" : "bg-emerald-500"}" style="width: ${R}%"></div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("");
+      },
+
+      togglePinVaultNode(nodeId) {
+        const lang = this.state.currentLang;
+        if (!this.state.fsrs[lang][nodeId]) return;
+        this.state.fsrs[lang][nodeId].pinned = !this.state.fsrs[lang][nodeId].pinned;
+        SoundFX.playTap();
+        this.saveState();
+        this.renderVault();
+      },
+
+      /**
+       * VIEW 5: GRAMMAR REFERENCE, SETTINGS & DEVELOPER GOD-MODE
+       */
+      renderGrammarAndSettings() {
+        this.renderGrammarReference();
+        document.getElementById("settings-api-key").value = this.state.settings.apiKey || "";
+        document.getElementById("settings-streak-slider").value = this.state.weeklyStreakTarget || 5;
+        document.getElementById("settings-streak-val").textContent = `${this.state.weeklyStreakTarget || 5} days / week`;
+        document.getElementById("settings-sfx-toggle").checked = this.state.settings.sfx !== false;
+        document.getElementById("settings-tts-toggle").checked = this.state.settings.autoTts !== false;
+      },
+
+      renderGrammarReference() {
+        const lang = this.state.currentLang;
+        const db = CURRICULUM_DB[lang];
+        const q = (document.getElementById("grammar-search")?.value || "").toLowerCase();
+
+        const rules = (db.grammarReference || []).filter(r =>
+          !q || `${r.title} ${r.summary} ${r.cefr}`.toLowerCase().includes(q)
+        );
+
+        const container = document.getElementById("grammar-cards-container");
+        container.innerHTML = rules.map(rule => `
+          <div class="rounded-2xl p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-black text-base">${rule.title}</h3>
+              <span class="px-2.5 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-400 font-black text-xs">${rule.cefr}</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-300 leading-relaxed">${rule.summary}</p>
+            <div class="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              ${rule.examples.map(ex => `
+                <div onclick="VoicePipeline.speak('${ex.target.replace(/'/g, "\\'")}')" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 hover:bg-indigo-600/20 cursor-pointer transition flex items-center justify-between">
+                  <div>
+                    <div class="text-xs font-extrabold text-indigo-400">${ex.target}</div>
+                    <div class="text-[11px] text-slate-400">${ex.english}</div>
+                  </div>
+                  <span class="text-sm">🔊</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `).join("");
+      },
+
+      saveSettings() {
+        this.state.settings.apiKey = document.getElementById("settings-api-key").value.trim();
+        this.state.settings.sfx = document.getElementById("settings-sfx-toggle").checked;
+        this.state.settings.autoTts = document.getElementById("settings-tts-toggle").checked;
+        this.saveState();
+        this.showToast("Settings saved to localStorage!", "emerald");
+      },
+
+      updateStreakTarget(val) {
+        this.state.weeklyStreakTarget = Number(val);
+        document.getElementById("settings-streak-val").textContent = `${val} days / week`;
+        this.saveState();
+        this.updateTelemetryBar();
+      },
+
+      exportSaveFile() {
+        const blob = new Blob([JSON.stringify(this.state, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `polyglot_pro_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.showToast("Exported save file (.json)", "emerald");
+      },
+
+      importSaveFile(event) {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const parsed = JSON.parse(e.target.result);
+            if (parsed && parsed.fsrs) {
+              this.state = parsed;
+              this.saveState();
+              this.applyTheme();
+              this.renderCurrentView();
+              this.showToast("Save file imported!", "emerald");
+            }
+          } catch (err) {
+            this.showToast("Invalid JSON save file.", "rose");
+          }
+        };
+        reader.readAsText(file);
+      },
+
+      godModeUnlockAll() {
+        const now = Date.now();
+        Object.keys(CURRICULUM_DB).forEach(lang => {
+          CURRICULUM_DB[lang].nodes.forEach(node => {
+            this.state.fsrs[lang][node.id] = {
+              stability: 14.5,
+              difficulty: 3.2,
+              lastReviewed: now,
+              nextReview: now + 14.5 * 86400000,
+              reps: 5,
+              lapses: 0,
+              mastery: 3,
+              pinned: true
+            };
+          });
+        });
+        SoundFX.playFanfare();
+        this.saveState();
+        this.renderCurrentView();
+        this.showToast("👑 God-Mode Activated: All units unlocked at Mastery Tier 3!", "amber");
+      },
+
+      godModeSimulateDecay() {
+        const sevenDaysAgo = Date.now() - 7 * 86400000;
+        const lang = this.state.currentLang;
+        CURRICULUM_DB[lang].nodes.forEach((node, idx) => {
+          if (idx < 18) {
+            this.state.fsrs[lang][node.id] = {
+              stability: 1.2,
+              difficulty: 5.5,
+              lastReviewed: sevenDaysAgo,
+              nextReview: sevenDaysAgo + 86400000,
+              reps: 2,
+              lapses: 1,
+              mastery: 1,
+              pinned: idx % 3 === 0
+            };
+          }
+        });
+        SoundFX.playError();
+        this.saveState();
+        this.renderCurrentView();
+        this.showToast("⏳ Simulated 7 days of memory decay — check the Fading Review counter!", "rose");
+      },
+
+      godModeReset() {
+        localStorage.removeItem(STORAGE_KEY);
+        this.state = this.getDefaultState();
+        this.saveState();
+        this.renderCurrentView();
+        this.showToast("🧹 Reset to fresh default state.", "indigo");
+      },
+
+      /**
+       * GLOBAL KEYBOARD ACCESSIBILITY (1-9 Chips, Spacebar Audio, Enter Submit/Continue)
+       */
+      bindGlobalKeyboardShortcuts() {
+        window.addEventListener("keydown", (e) => {
+          // Close X-Ray on Escape
+          if (e.key === "Escape") {
+            this.hideXRay();
+            return;
+          }
+
+          if (!this.activeLesson) return;
+          const activeTag = document.activeElement?.tagName;
+          const isTypingInInput = activeTag === "INPUT" || activeTag === "TEXTAREA";
+
+          // Enter key submits answer or advances past feedback drawer
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (this.activeLesson.currentIdx >= this.activeLesson.steps.length) {
+              this.closeLessonModal();
+            } else {
+              this.handleLessonPrimaryAction();
+            }
+            return;
+          }
+
+          // Spacebar replays sentence audio when not focused in a text input
+          if (e.key === " " && !isTypingInInput) {
+            e.preventDefault();
+            const step = this.activeLesson.steps[this.activeLesson.currentIdx];
+            if (step) {
+              VoicePipeline.speak(step.type === "MINI_BOSS" ? step.sentence.npcPrompt : step.sentence.target);
+            }
+            return;
+          }
+
+          // Number keys 1-9 select word bank chips or multiple-choice options when not typing in an input
+          if (!isTypingInInput && /^[1-9]$/.test(e.key)) {
+            const numIdx = parseInt(e.key, 10) - 1;
+            const step = this.activeLesson.steps[this.activeLesson.currentIdx];
+            if (!step || this.activeLesson.awaitingContinue) return;
+
+            if (step.type === "BUILDER" && step.masteryTier <= 1) {
+              const chip = this.activeLesson.availableBankWords[numIdx];
+              if (chip) this.selectWordChip(chip.id);
+            } else if (step.type === "CLOZE" || step.type === "MICRO_DRILL") {
+              const btns = document.querySelectorAll(".cloze-opt-btn");
+              if (btns[numIdx]) btns[numIdx].click();
+            }
+          }
+        });
+
+        // Clicking anywhere outside closes the X-Ray popover
+        window.addEventListener("click", (e) => {
+          const pop = document.getElementById("xray-popover");
+          if (pop && !pop.classList.contains("hidden") && !pop.contains(e.target)) {
+            this.hideXRay();
+          }
+        });
+      }
+    };
+
+    window.addEventListener("DOMContentLoaded", () => App.init());
+  </script>
 </body>
 </html>
